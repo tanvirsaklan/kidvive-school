@@ -1,0 +1,274 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Assignments - Teacher Panel{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-0">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="fw-bold mb-1"><i class="fa-solid fa-file-pen text-primary me-2"></i> Assignment Manager</h2>
+            <p class="text-muted mb-0">Create single-prompt assignments and grade student PDF submissions</p>
+        </div>
+
+        <button class="btn btn-primary-custom" data-bs-toggle="modal" data-bs-target="#createAssignmentModal">
+            <i class="fa-solid fa-plus me-1"></i> Create New Assignment
+        </button>
+    </div>
+
+    <!-- Assignments List & Submissions View -->
+    <div class="row g-4">
+        <div class="col-lg-5">
+            <div class="card-custom">
+                <div class="card-header-custom">
+                    <span><i class="fa-solid fa-folder-open me-2 text-warning"></i> Created Assignments</span>
+                </div>
+                <div class="card-body-custom p-0">
+                    <div class="list-group list-group-flush">
+                        {% for a in assignments %}
+                        <a href="?assignment_id={{ a.id }}" class="list-group-item list-group-item-action py-3 {% if selected_assignment.id == a.id %}active bg-light border-start border-4 border-primary{% endif %}">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <h6 class="fw-bold mb-0 text-dark">{{ a.title }}</h6>
+                                <span class="badge bg-secondary">{{ a.subject.name }}</span>
+                            </div>
+                            <div class="d-flex justify-content-between align-items-center text-muted small">
+                                <span><i class="fa-solid fa-users me-1"></i>{{ a.class_batch }}</span>
+                                <span><i class="fa-regular fa-clock me-1"></i>Due: {{ a.due_date|date:"M d, h:i A" }}</span>
+                            </div>
+                        </a>
+                        {% empty %}
+                        <div class="text-center text-muted py-4">No assignments created yet.</div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-7">
+            {% if selected_assignment %}
+            <div class="card-custom">
+                <div class="card-header-custom bg-light">
+                    <div>
+                        <h5 class="fw-bold mb-1">{{ selected_assignment.title }}</h5>
+                        <span class="badge bg-info text-dark me-2">{{ selected_assignment.class_batch }}</span>
+                        <span class="badge bg-secondary me-2">{{ selected_assignment.subject.name }}</span>
+                        <span class="small text-muted me-3">Total Marks: <strong>{{ selected_assignment.total_marks }}</strong></span>
+                        <button class="btn btn-sm btn-outline-primary" onclick="openEditTeacherAssignmentModal('{{ selected_assignment.id }}', '{{ selected_assignment.title|escapejs }}', '{{ selected_assignment.question_text|escapejs }}', '{{ selected_assignment.total_marks }}')">
+                            <i class="fa-solid fa-pen-to-square"></i> Edit Assignment
+                        </button>
+                    </div>
+                </div>
+                <div class="card-body-custom">
+                    <p class="p-3 bg-white border rounded-3 mb-4">
+                        <strong>Question Prompt:</strong><br>
+                        {{ selected_assignment.question_text }}
+                    </p>
+
+                    <h6 class="fw-bold mb-3"><i class="fa-solid fa-list-check me-2 text-primary"></i> Student Submissions ({{ submissions|length }})</h6>
+
+                    <div class="table-responsive">
+                        <table class="table table-custom">
+                            <thead>
+                                <tr>
+                                    <th>Student</th>
+                                    <th>Submitted File</th>
+                                    <th>Marks</th>
+                                    <th>Status</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for sub in submissions %}
+                                <tr>
+                                    <td class="fw-semibold">{{ sub.student.user.get_full_name|default:sub.student.user.username }}</td>
+                                    <td>
+                                        {% if sub.file %}
+                                            <a href="{{ sub.file.url }}" target="_blank" class="btn btn-sm btn-outline-danger">
+                                                <i class="fa-solid fa-file-pdf me-1"></i> View PDF
+                                            </a>
+                                        {% else %}
+                                            <span class="text-muted small">No file</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        {% if sub.status == 'EVALUATED' %}
+                                            <strong>{{ sub.obtained_marks }} / {{ selected_assignment.total_marks }}</strong>
+                                        {% else %}
+                                            <span class="text-muted">-</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        <span class="badge badge-status {% if sub.status == 'EVALUATED' %}badge-evaluated{% elif sub.status == 'SUBMITTED' %}badge-submitted{% else %}badge-pending{% endif %}">
+                                            {{ sub.get_status_display }}
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <button class="btn btn-sm btn-primary-custom" onclick="openGradeModal('{{ sub.id }}', '{{ sub.obtained_marks|default:'' }}', '{{ sub.teacher_comments|escapejs }}')">
+                                            <i class="fa-solid fa-pen-to-square"></i> Grade
+                                        </button>
+                                    </td>
+                                </tr>
+                                {% empty %}
+                                <tr><td colspan="5" class="text-center text-muted py-4">No submissions received yet for this assignment.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            {% else %}
+            <div class="card-custom text-center py-5">
+                <i class="fa-solid fa-arrow-left fs-1 text-muted mb-3"></i>
+                <h5 class="fw-bold text-muted">Select an assignment from the left to view submissions</h5>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Create Assignment -->
+<div class="modal fade" id="createAssignmentModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold"><i class="fa-solid fa-file-pen text-primary me-2"></i> Create Assignment</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST" action="{% url 'teacher_assignments' %}" onsubmit="event.preventDefault(); submitFormAjax(this);">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="create_assignment">
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Class, Batch & Subject *</label>
+                        <select name="assignment_pair" class="form-select" required>
+                            <option value="">-- Select Class Batch & Subject --</option>
+                            {% for ta in teacher_assignments %}
+                                <option value="{{ ta.class_batch.id }}:{{ ta.subject.id }}">{{ ta.class_batch }} - {{ ta.subject.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Assignment Title *</label>
+                        <input type="text" name="title" class="form-control" placeholder="e.g. Chapter 4 Problem Set" required>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Question Prompt / Instructions *</label>
+                        <textarea name="question_text" class="form-control" rows="4" placeholder="Enter assignment details or single question..." required></textarea>
+                    </div>
+
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Total Marks *</label>
+                            <input type="number" name="total_marks" class="form-control" value="100" min="1" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Due Date & Time *</label>
+                            <input type="datetime-local" name="due_date" class="form-control" required>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary-custom">Publish Assignment</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Edit Assignment -->
+<div class="modal fade" id="editTeacherAssignmentModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold">Edit Assignment</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST" action="{% url 'teacher_assignments' %}" onsubmit="event.preventDefault(); submitFormAjax(this);">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="edit_assignment">
+                <input type="hidden" name="id" id="edit_t_asgn_id">
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Assignment Title *</label>
+                        <input type="text" name="title" id="edit_t_asgn_title" class="form-control" required>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Question Prompt *</label>
+                        <textarea name="question_text" id="edit_t_asgn_prompt" class="form-control" rows="4" required></textarea>
+                    </div>
+
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Total Marks *</label>
+                            <input type="number" name="total_marks" id="edit_t_asgn_marks" class="form-control" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Due Date & Time</label>
+                            <input type="datetime-local" name="due_date" class="form-control">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary-custom">Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Grade Assignment Submission -->
+<div class="modal fade" id="gradeSubmissionModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold">Grade Assignment Submission</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST" action="{% url 'teacher_assignments' %}" onsubmit="event.preventDefault(); submitFormAjax(this);">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="grade_submission">
+                <input type="hidden" name="submission_id" id="grade_submission_id">
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Obtained Marks *</label>
+                        <input type="number" step="0.5" name="obtained_marks" id="grade_obtained_marks" class="form-control" required>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Teacher Comments / Feedback</label>
+                        <textarea name="teacher_comments" id="grade_teacher_comments" class="form-control" rows="3" placeholder="Great effort! Pay attention to section 2..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-success-custom">Publish Grade</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    function openEditTeacherAssignmentModal(id, title, prompt, marks) {
+        document.getElementById('edit_t_asgn_id').value = id;
+        document.getElementById('edit_t_asgn_title').value = title;
+        document.getElementById('edit_t_asgn_prompt').value = prompt;
+        document.getElementById('edit_t_asgn_marks').value = marks;
+        showModalById('editTeacherAssignmentModal');
+    }
+
+    function openGradeModal(subId, marks, comments) {
+        document.getElementById('grade_submission_id').value = subId;
+        document.getElementById('grade_obtained_marks').value = marks;
+        document.getElementById('grade_teacher_comments').value = comments;
+        showModalById('gradeSubmissionModal');
+    }
+</script>
+{% endblock %}

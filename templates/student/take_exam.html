@@ -1,0 +1,55 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Attempt Exam - {{ exam.title }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-0" style="max-width: 800px;">
+    <div class="card-custom mb-4">
+        <div class="card-header-custom bg-primary text-white">
+            <div>
+                <h4 class="fw-bold mb-1"><i class="fa-solid fa-file-signature me-2"></i> {{ exam.title }}</h4>
+                <span class="badge bg-light text-primary me-2">{{ exam.get_exam_type_display }}</span>
+                <span class="small">Total Marks: {{ exam.total_marks }}</span>
+            </div>
+        </div>
+        <div class="card-body-custom">
+            <form method="POST" action="{% url 'take_exam' exam.id %}" enctype="multipart/form-data">
+                {% csrf_token %}
+
+                {% for q in questions %}
+                <div class="card mb-4 border-2">
+                    <div class="card-header bg-light d-flex justify-content-between align-items-center">
+                        <span class="fw-bold text-dark">Question #{{ forloop.counter }}</span>
+                        <span class="badge bg-secondary">{{ q.marks }} Marks</span>
+                    </div>
+                    <div class="card-body">
+                        <p class="fs-5 text-dark mb-3 fw-medium">{{ q.question_text }}</p>
+
+                        {% if q.question_type == 'RADIO' %}
+                            <div class="list-group">
+                                {% for opt in q.options %}
+                                <label class="list-group-item list-group-item-action d-flex align-items-center cursor-pointer">
+                                    <input class="form-check-input me-3" type="radio" name="question_{{ q.id }}" value="{{ forloop.counter0 }}" required>
+                                    <span class="fs-6">{{ opt }}</span>
+                                </label>
+                                {% endfor %}
+                            </div>
+                        {% elif q.question_type == 'FILE' %}
+                            <div class="mb-2">
+                                <label class="form-label fw-semibold">Upload Answer (PDF file) *</label>
+                                <input type="file" name="question_file_{{ q.id }}" class="form-control" accept="application/pdf" required>
+                            </div>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endfor %}
+
+                <button type="submit" class="btn btn-success-custom w-100 py-3 fs-5 fw-bold shadow-sm" onclick="return confirm('Submit exam answers now?')">
+                    <i class="fa-solid fa-paper-plane me-2"></i> Submit Exam
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

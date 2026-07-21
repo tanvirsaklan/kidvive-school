@@ -1,0 +1,171 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Kidvive School Report System{% endblock %}</title>
+    
+    <!-- Favicon -->
+    <link rel="icon" type="image/png" href="{% static 'images/logo.png' %}">
+    
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- Bootstrap 5 CSS (Local with CDN Fallback) -->
+    <link rel="stylesheet" href="{% static 'vendor/css/bootstrap.min.css' %}">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css">
+    
+    <!-- FontAwesome Icons (Local with CDN Fallback) -->
+    <link rel="stylesheet" href="{% static 'vendor/css/fontawesome.min.css' %}">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="{% static 'css/base.css' %}">
+    
+    {% block extra_head %}{% endblock %}
+</head>
+<body>
+    {% csrf_token %}
+    <!-- Navigation Header -->
+    <nav class="navbar navbar-expand-lg navbar-dark navbar-custom sticky-top">
+        <div class="container-fluid">
+            <!-- Logo image links to no URL, per instructions -->
+            <span class="navbar-brand d-flex align-items-center">
+                <img src="{% static 'images/logo.png' %}" alt="Kidvive School Logo">
+            </span>
+
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarMain" aria-controls="navbarMain" aria-expanded="false" aria-label="Toggle navigation">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+
+            <div class="collapse navbar-collapse" id="navbarMain">
+                <ul class="navbar-nav ms-auto align-items-center">
+                    {% if user.is_authenticated %}
+                        <li class="nav-item me-3 text-light">
+                            <span class="badge bg-primary me-2">{{ user.role|title }}</span>
+                            <span class="fw-semibold">{{ user.get_full_name|default:user.username }}</span>
+                        </li>
+                        <li class="nav-item">
+                            <a class="btn btn-outline-light btn-sm rounded-pill px-3" href="{% url 'logout' %}">
+                                <i class="fa-solid fa-right-from-bracket me-1"></i> Logout
+                            </a>
+                        </li>
+                    {% else %}
+                        <li class="nav-item me-2">
+                            <a class="btn btn-outline-light btn-sm rounded-pill px-3" href="{% url 'login' %}">Login</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="btn btn-light btn-sm rounded-pill px-3 fw-semibold text-primary" href="{% url 'register' %}">Register</a>
+                        </li>
+                    {% endif %}
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Wrapper with Optional Sidebar -->
+    <div class="app-wrapper">
+        {% if user.is_authenticated %}
+            <aside class="sidebar">
+                <ul class="nav flex-column">
+                    {% if user.role == 'ADMIN' %}
+                        <li class="nav-item">
+                            <a class="nav-link {% if request.resolver_match.url_name == 'admin_dashboard' %}active{% endif %}" href="{% url 'admin_dashboard' %}">
+                                <i class="fa-solid fa-chart-line"></i> Dashboard
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link {% if 'user' in request.path %}active{% endif %}" href="{% url 'admin_users' %}">
+                                <i class="fa-solid fa-users"></i> Users & Roles
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link {% if 'academic' in request.path %}active{% endif %}" href="{% url 'admin_academics' %}">
+                                <i class="fa-solid fa-graduation-cap"></i> Classes & Subjects
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link {% if 'activity' in request.path %}active{% endif %}" href="{% url 'admin_activities' %}">
+                                <i class="fa-solid fa-book-open"></i> Content & Exams
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link {% if 'recorded' in request.path %}active{% endif %}" href="{% url 'admin_recorded_classes' %}">
+                                <i class="fa-solid fa-photo-film"></i> Recorded Classes
+                            </a>
+                        </li>
+                    {% elif user.role == 'TEACHER' %}
+                        <li class="nav-item">
+                            <a class="nav-link {% if request.resolver_match.url_name == 'teacher_dashboard' %}active{% endif %}" href="{% url 'teacher_dashboard' %}">
+                                <i class="fa-solid fa-table-columns"></i> Dashboard
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link {% if 'live-class' in request.path %}active{% endif %}" href="{% url 'teacher_live_classes' %}">
+                                <i class="fa-solid fa-video"></i> Live Classes
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link {% if 'attendance' in request.path %}active{% endif %}" href="{% url 'teacher_attendance_sheet' %}">
+                                <i class="fa-solid fa-clipboard-user"></i> Attendance Sheet
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link {% if 'assignment' in request.path %}active{% endif %}" href="{% url 'teacher_assignments' %}">
+                                <i class="fa-solid fa-file-pen"></i> Assignments
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link {% if 'exam' in request.path %}active{% endif %}" href="{% url 'teacher_exams' %}">
+                                <i class="fa-solid fa-clipboard-question"></i> Exams
+                            </a>
+                        </li>
+                    {% elif user.role == 'STUDENT' %}
+                        <li class="nav-item">
+                            <a class="nav-link {% if request.resolver_match.url_name == 'student_dashboard' %}active{% endif %}" href="{% url 'student_dashboard' %}">
+                                <i class="fa-solid fa-house"></i> Home
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link {% if 'reviews' in request.path %}active{% endif %}" href="{% url 'student_reviews' %}">
+                                <i class="fa-solid fa-star"></i> Teacher Reviews
+                            </a>
+                        </li>
+                    {% elif user.role == 'PARENT' %}
+                        <li class="nav-item">
+                            <a class="nav-link {% if request.resolver_match.url_name == 'parent_dashboard' %}active{% endif %}" href="{% url 'parent_dashboard' %}">
+                                <i class="fa-solid fa-children"></i> Children Overview
+                            </a>
+                        </li>
+                    {% endif %}
+                </ul>
+            </aside>
+        {% endif %}
+
+        <main class="main-content">
+            {% if messages %}
+                <div class="container-fluid mb-3">
+                    {% for message in messages %}
+                        <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show rounded-3 shadow-sm" role="alert">
+                            {{ message }}
+                            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+
+    <!-- Local Static Scripts with CDN Fallbacks -->
+    <script src="{% static 'vendor/js/bootstrap.bundle.min.js' %}"></script>
+    <script src="{% static 'vendor/js/chart.umd.js' %}"></script>
+    <script src="{% static 'js/app.js' %}"></script>
+    
+    {% block extra_js %}{% endblock %}
+</body>
+</html>

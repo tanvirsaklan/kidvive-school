@@ -1,0 +1,300 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Academics Setup - Admin Control{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-0">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="fw-bold mb-1"><i class="fa-solid fa-graduation-cap text-primary me-2"></i> Academic Configuration</h2>
+            <p class="text-muted mb-0">Manage classes, batches, subjects, and teacher subject assignments</p>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <!-- School Classes & Batches -->
+        <div class="col-lg-6">
+            <div class="card-custom mb-4">
+                <div class="card-header-custom">
+                    <span><i class="fa-solid fa-school me-2 text-primary"></i> School Classes</span>
+                    <button class="btn btn-sm btn-primary-custom" data-bs-toggle="modal" data-bs-target="#addClassModal"><i class="fa-solid fa-plus"></i> Add Class</button>
+                </div>
+                <div class="card-body-custom p-0">
+                    <ul class="list-group list-group-flush">
+                        {% for c in classes %}
+                        <li class="list-group-item d-flex justify-content-between align-items-center py-3">
+                            <span class="fw-semibold">{{ c.name }}</span>
+                            <div>
+                                <button class="btn btn-outline-info btn-sm me-1" onclick="openViewClassModal('{{ c.name|escapejs }}', '{{ c.batches.all|length }} Batches')"><i class="fa-solid fa-eye"></i> View</button>
+                                <button class="btn btn-outline-primary btn-sm me-1" onclick="openEditClassModal('{{ c.id }}', '{{ c.name|escapejs }}')"><i class="fa-solid fa-pen-to-square"></i> Edit</button>
+                                <form method="POST" action="{% url 'admin_academics' %}" class="d-inline" onsubmit="event.preventDefault(); if(confirm('Delete class?')) submitFormAjax(this);">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="delete_class">
+                                    <input type="hidden" name="id" value="{{ c.id }}">
+                                    <button type="submit" class="btn btn-outline-danger btn-sm"><i class="fa-solid fa-trash"></i></button>
+                                </form>
+                            </div>
+                        </li>
+                        {% empty %}
+                        <li class="list-group-item text-muted text-center py-3">No classes created yet.</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </div>
+
+            <div class="card-custom">
+                <div class="card-header-custom">
+                    <span><i class="fa-solid fa-layer-group me-2 text-info"></i> Batches</span>
+                    <button class="btn btn-sm btn-primary-custom" data-bs-toggle="modal" data-bs-target="#addBatchModal"><i class="fa-solid fa-plus"></i> Add Batch</button>
+                </div>
+                <div class="card-body-custom p-0">
+                    <ul class="list-group list-group-flush">
+                        {% for b in batches %}
+                        <li class="list-group-item d-flex justify-content-between align-items-center py-3">
+                            <span class="fw-semibold">Batch {{ b.name }}</span>
+                            <div>
+                                <button class="btn btn-outline-info btn-sm me-1" onclick="openViewClassModal('Batch {{ b.name|escapejs }}', 'Batch Section')"><i class="fa-solid fa-eye"></i> View</button>
+                                <button class="btn btn-outline-primary btn-sm me-1" onclick="openEditBatchModal('{{ b.id }}', '{{ b.name|escapejs }}')"><i class="fa-solid fa-pen-to-square"></i> Edit</button>
+                                <form method="POST" action="{% url 'admin_academics' %}" class="d-inline" onsubmit="event.preventDefault(); if(confirm('Delete batch?')) submitFormAjax(this);">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="delete_batch">
+                                    <input type="hidden" name="id" value="{{ b.id }}">
+                                    <button type="submit" class="btn btn-outline-danger btn-sm"><i class="fa-solid fa-trash"></i></button>
+                                </form>
+                            </div>
+                        </li>
+                        {% empty %}
+                        <li class="list-group-item text-muted text-center py-3">No batches created yet.</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <!-- Class + Batch Combinations & Subjects -->
+        <div class="col-lg-6">
+            <div class="card-custom mb-4">
+                <div class="card-header-custom">
+                    <span><i class="fa-solid fa-cubes me-2 text-purple"></i> Class & Batch Combinations</span>
+                    <button class="btn btn-sm btn-primary-custom" data-bs-toggle="modal" data-bs-target="#addClassBatchModal"><i class="fa-solid fa-plus"></i> Combine</button>
+                </div>
+                <div class="card-body-custom p-0">
+                    <ul class="list-group list-group-flush">
+                        {% for cb in class_batches %}
+                        <li class="list-group-item d-flex justify-content-between align-items-center py-3">
+                            <span class="badge bg-indigo fs-6 px-3 py-2 text-dark border">{{ cb }}</span>
+                            <div>
+                                <button class="btn btn-outline-info btn-sm me-1" onclick="openViewClassModal('{{ cb|escapejs }}', 'Assigned Students: {{ cb.students.all|length }}')"><i class="fa-solid fa-eye"></i> View</button>
+                                <form method="POST" action="{% url 'admin_academics' %}" class="d-inline" onsubmit="event.preventDefault(); if(confirm('Delete class batch combination?')) submitFormAjax(this);">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="delete_class_batch">
+                                    <input type="hidden" name="id" value="{{ cb.id }}">
+                                    <button type="submit" class="btn btn-outline-danger btn-sm"><i class="fa-solid fa-trash"></i></button>
+                                </form>
+                            </div>
+                        </li>
+                        {% empty %}
+                        <li class="list-group-item text-muted text-center py-3">No class-batch combinations set up yet.</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </div>
+
+            <div class="card-custom">
+                <div class="card-header-custom">
+                    <span><i class="fa-solid fa-book me-2 text-success"></i> Subjects</span>
+                    <button class="btn btn-sm btn-primary-custom" data-bs-toggle="modal" data-bs-target="#addSubjectModal"><i class="fa-solid fa-plus"></i> Add Subject</button>
+                </div>
+                <div class="card-body-custom p-0">
+                    <ul class="list-group list-group-flush">
+                        {% for s in subjects %}
+                        <li class="list-group-item d-flex justify-content-between align-items-center py-3">
+                            <span class="fw-semibold">{{ s.name }}</span>
+                            <div>
+                                <button class="btn btn-outline-info btn-sm me-1" onclick="openViewClassModal('Subject: {{ s.name|escapejs }}', 'Academic Curriculum Subject')"><i class="fa-solid fa-eye"></i> View</button>
+                                <button class="btn btn-outline-primary btn-sm me-1" onclick="openEditSubjectModal('{{ s.id }}', '{{ s.name|escapejs }}')"><i class="fa-solid fa-pen-to-square"></i> Edit</button>
+                                <form method="POST" action="{% url 'admin_academics' %}" class="d-inline" onsubmit="event.preventDefault(); if(confirm('Delete subject?')) submitFormAjax(this);">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="delete_subject">
+                                    <input type="hidden" name="id" value="{{ s.id }}">
+                                    <button type="submit" class="btn btn-outline-danger btn-sm"><i class="fa-solid fa-trash"></i></button>
+                                </form>
+                            </div>
+                        </li>
+                        {% empty %}
+                        <li class="list-group-item text-muted text-center py-3">No subjects created yet.</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <!-- Teacher Assignments Table -->
+        <div class="col-12">
+            <div class="card-custom">
+                <div class="card-header-custom">
+                    <span><i class="fa-solid fa-user-check me-2 text-primary"></i> Teacher Subject Assignments</span>
+                    <button class="btn btn-sm btn-success-custom" data-bs-toggle="modal" data-bs-target="#assignTeacherModal"><i class="fa-solid fa-plus"></i> Assign Teacher</button>
+                </div>
+                <div class="card-body-custom p-0">
+                    <div class="table-responsive">
+                        <table class="table table-custom mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Teacher</th>
+                                    <th>Class & Batch</th>
+                                    <th>Subject</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for ta in teacher_assignments %}
+                                <tr>
+                                    <td class="fw-bold">{{ ta.teacher.get_full_name|default:ta.teacher.username }}</td>
+                                    <td><span class="badge bg-info text-dark">{{ ta.class_batch }}</span></td>
+                                    <td><span class="badge bg-secondary">{{ ta.subject.name }}</span></td>
+                                    <td>
+                                        <button class="btn btn-outline-info btn-sm me-1" onclick="openViewClassModal('Assignment Detail', '{{ ta.teacher.get_full_name|default:ta.teacher.username|escapejs }} teaches {{ ta.subject.name|escapejs }} in {{ ta.class_batch|escapejs }}')"><i class="fa-solid fa-eye"></i> View</button>
+                                        <form method="POST" action="{% url 'admin_academics' %}" class="d-inline" onsubmit="event.preventDefault(); if(confirm('Delete teacher assignment?')) submitFormAjax(this);">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="action" value="delete_assignment">
+                                            <input type="hidden" name="id" value="{{ ta.id }}">
+                                            <button type="submit" class="btn btn-outline-danger btn-sm"><i class="fa-solid fa-trash"></i> Remove</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                                {% empty %}
+                                <tr><td colspan="4" class="text-center text-muted py-4">No teacher assignments added yet.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modals -->
+<div class="modal fade" id="addClassModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title fw-bold">Add School Class</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <form method="POST" action="{% url 'admin_academics' %}" onsubmit="event.preventDefault(); submitFormAjax(this);">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="create_class">
+                <div class="modal-body"><input type="text" name="name" class="form-control" placeholder="e.g. Class 9, Class 10" required></div>
+                <div class="modal-footer"><button type="submit" class="btn btn-primary-custom">Create Class</button></div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="editClassModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title fw-bold">Edit Class</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <form method="POST" action="{% url 'admin_academics' %}" onsubmit="event.preventDefault(); submitFormAjax(this);">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="edit_class">
+                <input type="hidden" name="id" id="edit_class_id">
+                <div class="modal-body"><input type="text" name="name" id="edit_class_name" class="form-control" required></div>
+                <div class="modal-footer"><button type="submit" class="btn btn-primary-custom">Save Changes</button></div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="addBatchModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title fw-bold">Add Batch</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <form method="POST" action="{% url 'admin_academics' %}" onsubmit="event.preventDefault(); submitFormAjax(this);">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="create_batch">
+                <div class="modal-body"><input type="text" name="name" class="form-control" placeholder="e.g. A, B" required></div>
+                <div class="modal-footer"><button type="submit" class="btn btn-primary-custom">Create Batch</button></div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="editBatchModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title fw-bold">Edit Batch</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <form method="POST" action="{% url 'admin_academics' %}" onsubmit="event.preventDefault(); submitFormAjax(this);">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="edit_batch">
+                <input type="hidden" name="id" id="edit_batch_id">
+                <div class="modal-body"><input type="text" name="name" id="edit_batch_name" class="form-control" required></div>
+                <div class="modal-footer"><button type="submit" class="btn btn-primary-custom">Save Changes</button></div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="addSubjectModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title fw-bold">Add Subject</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <form method="POST" action="{% url 'admin_academics' %}" onsubmit="event.preventDefault(); submitFormAjax(this);">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="create_subject">
+                <div class="modal-body"><input type="text" name="name" class="form-control" placeholder="e.g. Mathematics, Physics" required></div>
+                <div class="modal-footer"><button type="submit" class="btn btn-primary-custom">Create Subject</button></div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="editSubjectModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title fw-bold">Edit Subject</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <form method="POST" action="{% url 'admin_academics' %}" onsubmit="event.preventDefault(); submitFormAjax(this);">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="edit_subject">
+                <input type="hidden" name="id" id="edit_subject_id">
+                <div class="modal-body"><input type="text" name="name" id="edit_subject_name" class="form-control" required></div>
+                <div class="modal-footer"><button type="submit" class="btn btn-primary-custom">Save Changes</button></div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="viewDetailModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title fw-bold" id="view_detail_title">Item Details</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body"><p id="view_detail_body" class="fs-6 mb-0"></p></div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    function openEditClassModal(id, name) {
+        document.getElementById('edit_class_id').value = id;
+        document.getElementById('edit_class_name').value = name;
+        showModalById('editClassModal');
+    }
+    function openEditBatchModal(id, name) {
+        document.getElementById('edit_batch_id').value = id;
+        document.getElementById('edit_batch_name').value = name;
+        showModalById('editBatchModal');
+    }
+    function openEditSubjectModal(id, name) {
+        document.getElementById('edit_subject_id').value = id;
+        document.getElementById('edit_subject_name').value = name;
+        showModalById('editSubjectModal');
+    }
+    function openViewClassModal(title, body) {
+        document.getElementById('view_detail_title').innerText = title;
+        document.getElementById('view_detail_body').innerText = body;
+        showModalById('viewDetailModal');
+    }
+</script>
+{% endblock %}

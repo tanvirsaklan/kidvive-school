@@ -1,0 +1,421 @@
+from django.shortcuts import render, redirect, get_object_or_404
+from django.contrib.auth.decorators import login_required
+from django.contrib import messages
+from django.http import JsonResponse
+from django.utils import timezone
+import json
+
+from core.models import (
+    User, ClassBatch, Subject, TeacherAssignment, StudentProfile,
+    LiveClass, Attendance, Assignment, AssignmentSubmission, Exam, ExamQuestion,
+    ExamSubmission, ExamAnswer
+)
+
+def teacher_required(view_func):
+    @login_required
+    def _wrapped(request, *args, **kwargs):
+        if request.user.role != User.Role.TEACHER and not request.user.is_superuser:
+            messages.error(request, "Access denied. Teacher privileges required.")
+            return redirect('login')
+        return view_func(request, *args, **kwargs)
+    return _wrapped
+
+def is_ajax(request):
+    return request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.content_type == 'application/json'
+
+@teacher_required
+def teacher_dashboard(request):
+    teacher = request.user
+    assignments = TeacherAssignment.objects.filter(teacher=teacher).select_related('class_batch', 'subject')
+    
+    live_classes = LiveClass.objects.filter(teacher=teacher).order_by('-scheduled_at')[:5]
+    recent_assignments = Assignment.objects.filter(teacher=teacher).order_by('-created_at')[:5]
+    recent_exams = Exam.objects.filter(teacher=teacher).order_by('-created_at')[:5]
+
+    context = {
+        'teacher_assignments': assignments,
+        'live_classes': live_classes,
+        'recent_assignments': recent_assignments,
+        'recent_exams': recent_exams,
+    }
+    return render(request, 'teacher/dashboard.html', context)
+
+
+@teacher_required
+def teacher_live_classes(request):
+    teacher = request.user
+    teacher_assignments = TeacherAssignment.objects.filter(teacher=teacher).select_related('class_batch')
+    assigned_class_batches = list({ta.class_batch for ta in teacher_assignments})
+
+    if request.method == 'POST':
+        action = request.POST.get('action')
+
+        if action == 'edit_live_class':
+            lc_id = request.POST.get('id')
+            lc = get_object_or_404(LiveClass, id=lc_id, teacher=teacher)
+            lc.title = request.POST.get('title', '').strip()
+            lc.description = request.POST.get('description', '').strip()
+            lc.meeting_link = request.POST.get('meeting_link', '').strip()
+            scheduled_at = request.POST.get('scheduled_at')
+            if scheduled_at:
+                lc.scheduled_at = scheduled_at
+            lc.save()
+            msg = "Live class updated successfully."
+            if is_ajax(request):
+                return JsonResponse({'success': True, 'message': msg})
+            messages.success(request, msg)
+
+        else:
+            title = request.POST.get('title', '').strip()
+            description = request.POST.get('description', '').strip()
+            meeting_link = request.POST.get('meeting_link', '').strip()
+            scheduled_at = request.POST.get('scheduled_at')
+            class_batch_id = request.POST.get('class_batch_id')
+
+            if title and meeting_link and scheduled_at and class_batch_id:
+                cb = get_object_or_404(ClassBatch, id=class_batch_id)
+                LiveClass.objects.create(
+                    title=title,
+                    description=description,
+                    meeting_link=meeting_link,
+                    scheduled_at=scheduled_at,
+                    class_batch=cb,
+                    teacher=teacher
+                )
+                msg = "Live class scheduled successfully."
+                if is_ajax(request):
+                    return JsonResponse({'success': True, 'message': msg})
+                messages.success(request, msg)
+
+        return redirect('teacher_live_classes')
+
+    live_classes = LiveClass.objects.filter(teacher=teacher).order_by('-scheduled_at')
+    context = {
+        'live_classes': live_classes,
+        'assigned_class_batches': assigned_class_batches,
+    }
+    return render(request, 'teacher/live_classes.html', context)
+
+
+@teacher_required
+def teacher_assignments(request):
+    teacher = request.user
+    teacher_assignments = TeacherAssignment.objects.filter(teacher=teacher).select_related('class_batch', 'subject')
+
+    if request.method == 'POST':
+        action = request.POST.get('action')
+
+        if action == 'create_assignment':
+            title = request.POST.get('title', '').strip()
+            question_text = request.POST.get('question_text', '').strip()
+            assignment_pair = request.POST.get('assignment_pair') # format: "class_batch_id:subject_id"
+            total_marks = request.POST.get('total_marks', 100)
+            due_date = request.POST.get('due_date')
+
+            if title and question_text and assignment_pair and due_date:
+                cb_id, sub_id = map(int, assignment_pair.split(':'))
+                cb = get_object_or_404(ClassBatch, id=cb_id)
+                sub = get_object_or_404(Subject, id=sub_id)
+
+                Assignment.objects.create(
+                    title=title,
+                    question_text=question_text,
+                    class_batch=cb,
+                    subject=sub,
+                    teacher=teacher,
+                    total_marks=total_marks,
+                    due_date=due_date
+                )
+                msg = "Assignment created successfully."
+                if is_ajax(request):
+                    return JsonResponse({'success': True, 'message': msg})
+                messages.success(request, msg)
+
+        elif action == 'edit_assignment':
+            asgn_id = request.POST.get('id')
+            asgn = get_object_or_404(Assignment, id=asgn_id, teacher=teacher)
+            asgn.title = request.POST.get('title', '').strip()
+            asgn.question_text = request.POST.get('question_text', '').strip()
+            asgn.total_marks = int(request.POST.get('total_marks', 100))
+            due_date = request.POST.get('due_date')
+            if due_date:
+                asgn.due_date = due_date
+            asgn.save()
+            msg = "Assignment updated successfully."
+            if is_ajax(request):
+                return JsonResponse({'success': True, 'message': msg})
+            messages.success(request, msg)
+
+        elif action == 'grade_submission':
+            submission_id = request.POST.get('submission_id')
+            obtained_marks = request.POST.get('obtained_marks')
+            teacher_comments = request.POST.get('teacher_comments', '').strip()
+
+            sub = get_object_or_404(AssignmentSubmission, id=submission_id)
+            sub.obtained_marks = float(obtained_marks) if obtained_marks else 0.0
+            sub.teacher_comments = teacher_comments
+            sub.status = AssignmentSubmission.Status.EVALUATED
+            sub.is_published = True
+            sub.save()
+
+            msg = "Submission marks and comments updated."
+            if is_ajax(request):
+                return JsonResponse({'success': True, 'message': msg})
+            messages.success(request, msg)
+
+        return redirect('teacher_assignments')
+
+    assignments = Assignment.objects.filter(teacher=teacher).order_by('-created_at')
+    
+    selected_assignment_id = request.GET.get('assignment_id')
+    selected_assignment = None
+    submissions = []
+
+    if selected_assignment_id:
+        selected_assignment = get_object_or_404(Assignment, id=selected_assignment_id, teacher=teacher)
+        submissions = AssignmentSubmission.objects.filter(assignment=selected_assignment).select_related('student__user')
+
+    context = {
+        'assignments': assignments,
+        'teacher_assignments': teacher_assignments,
+        'selected_assignment': selected_assignment,
+        'submissions': submissions,
+    }
+    return render(request, 'teacher/assignments.html', context)
+
+
+@teacher_required
+def teacher_exams(request):
+    teacher = request.user
+    teacher_assignments = TeacherAssignment.objects.filter(teacher=teacher).select_related('class_batch', 'subject')
+
+    if request.method == 'POST':
+        action = request.POST.get('action')
+
+        if action == 'edit_exam':
+            exam_id = request.POST.get('id')
+            ex = get_object_or_404(Exam, id=exam_id, teacher=teacher)
+            ex.title = request.POST.get('title', '').strip()
+            ex.total_marks = int(request.POST.get('total_marks', 100))
+            scheduled_at = request.POST.get('scheduled_at')
+            if scheduled_at:
+                ex.scheduled_at = scheduled_at
+            ex.save()
+            msg = "Exam updated successfully."
+            if is_ajax(request):
+                return JsonResponse({'success': True, 'message': msg})
+            messages.success(request, msg)
+
+        else:
+            title = request.POST.get('title', '').strip()
+            exam_type = request.POST.get('exam_type', Exam.ExamType.DAILY_QUICK)
+            assignment_pair = request.POST.get('assignment_pair') # format: "class_batch_id:subject_id"
+            scheduled_at = request.POST.get('scheduled_at')
+            questions_json = request.POST.get('questions_data')
+
+            if title and assignment_pair and questions_json:
+                cb_id, sub_id = map(int, assignment_pair.split(':'))
+                cb = get_object_or_404(ClassBatch, id=cb_id)
+                sub = get_object_or_404(Subject, id=sub_id)
+
+                questions_data = json.loads(questions_json)
+                total_marks = sum(int(q.get('marks', 10)) for q in questions_data)
+
+                exam = Exam.objects.create(
+                    title=title,
+                    exam_type=exam_type,
+                    class_batch=cb,
+                    subject=sub,
+                    teacher=teacher,
+                    scheduled_at=scheduled_at or timezone.now(),
+                    total_marks=total_marks
+                )
+
+                for q in questions_data:
+                    ExamQuestion.objects.create(
+                        exam=exam,
+                        question_text=q.get('question_text', ''),
+                        question_type=q.get('question_type', ExamQuestion.QuestionType.RADIO),
+                        marks=int(q.get('marks', 10)),
+                        options=q.get('options', []),
+                        correct_option=int(q.get('correct_option', 0)) if q.get('correct_option') is not None else None
+                    )
+
+                msg = f"{exam.get_exam_type_display()} created successfully."
+                if is_ajax(request):
+                    return JsonResponse({'success': True, 'message': msg})
+                messages.success(request, msg)
+
+        return redirect('teacher_exams')
+
+    exams = Exam.objects.filter(teacher=teacher).order_by('-created_at')
+    context = {
+        'exams': exams,
+        'teacher_assignments': teacher_assignments,
+    }
+    return render(request, 'teacher/exams.html', context)
+
+
+@teacher_required
+def teacher_exam_submissions(request, exam_id):
+    teacher = request.user
+    exam = get_object_or_404(Exam, id=exam_id, teacher=teacher)
+    submissions = ExamSubmission.objects.filter(exam=exam).select_related('student__user')
+
+    context = {
+        'exam': exam,
+        'submissions': submissions,
+    }
+    return render(request, 'teacher/exam_submissions.html', context)
+
+
+@teacher_required
+def teacher_grade_exam_submission(request, submission_id):
+    teacher = request.user
+    submission = get_object_or_404(ExamSubmission, id=submission_id, exam__teacher=teacher)
+
+    if request.method == 'POST':
+        if submission.is_published:
+            msg = "This submission marks have already been published and locked."
+            if is_ajax(request):
+                return JsonResponse({'success': False, 'error': msg})
+            messages.error(request, msg)
+            return redirect('teacher_grade_exam_submission', submission_id=submission.id)
+
+        teacher_comments = request.POST.get('teacher_comments', '').strip()
+        publish = request.POST.get('publish') == 'true'
+
+        total_score = 0.0
+        for answer in submission.answers.select_related('question').all():
+            if answer.question.question_type == ExamQuestion.QuestionType.RADIO:
+                if answer.selected_option is not None and answer.selected_option == answer.question.correct_option:
+                    answer.obtained_marks = float(answer.question.marks)
+                else:
+                    answer.obtained_marks = 0.0
+                answer.save()
+            elif answer.question.question_type == ExamQuestion.QuestionType.FILE:
+                m = request.POST.get(f'marks_{answer.id}', 0.0)
+                answer.obtained_marks = float(m)
+                answer.save()
+
+            total_score += answer.obtained_marks
+
+        submission.score = total_score
+        submission.percentage = round((total_score / submission.exam.total_marks * 100), 2) if submission.exam.total_marks > 0 else 0.0
+        submission.teacher_comments = teacher_comments
+        submission.status = ExamSubmission.Status.EVALUATED
+        if publish:
+            submission.is_published = True
+
+        submission.save()
+
+        msg = "Marks published and locked!" if submission.is_published else "Draft evaluation saved."
+        if is_ajax(request):
+            return JsonResponse({'success': True, 'message': msg})
+        messages.success(request, msg)
+        return redirect('teacher_exam_submissions', exam_id=submission.exam.id)
+
+    answers = submission.answers.select_related('question').all()
+    context = {
+        'submission': submission,
+        'answers': answers,
+    }
+    return render(request, 'teacher/grade_exam.html', context)
+
+
+@teacher_required
+def teacher_attendance_sheet(request):
+    """View to load student list, create, and edit attendance sheets for live classes."""
+    teacher = request.user
+    teacher_assignments = TeacherAssignment.objects.filter(teacher=teacher).select_related('class_batch')
+    assigned_class_batches = list({ta.class_batch for ta in teacher_assignments})
+
+    # Optional query parameters
+    selected_cb_id = request.GET.get('class_batch_id')
+    selected_lc_id = request.GET.get('live_class_id')
+    action = request.GET.get('action')
+
+    live_classes = LiveClass.objects.filter(teacher=teacher).order_by('-scheduled_at')
+    if selected_cb_id:
+        live_classes = live_classes.filter(class_batch_id=selected_cb_id)
+
+    # AJAX endpoint to load student list for selected Class & Batch
+    if is_ajax(request) and action == 'load_students':
+        cb_id = selected_cb_id
+        lc_id = selected_lc_id
+        if not cb_id:
+            return JsonResponse({'success': False, 'error': 'Please select a Class & Batch.'})
+        
+        students = StudentProfile.objects.filter(class_batch_id=cb_id).select_related('user')
+        
+        # Check existing attendance records
+        existing_att = {}
+        if lc_id:
+            lc = get_object_or_404(LiveClass, id=lc_id)
+            for att in Attendance.objects.filter(class_batch_id=cb_id, live_class=lc):
+                existing_att[att.student_id] = att.status
+        else:
+            today = timezone.now().date()
+            for att in Attendance.objects.filter(class_batch_id=cb_id, date=today):
+                existing_att[att.student_id] = att.status
+
+        student_list = []
+        for s in students:
+            status = existing_att.get(s.id, 'PRESENT')
+            student_list.append({
+                'id': s.id,
+                'name': s.user.get_full_name() or s.user.username,
+                'email': s.user.email,
+                'is_present': status == 'PRESENT'
+            })
+
+        return JsonResponse({'success': True, 'students': student_list})
+
+    # POST submit / edit attendance sheet
+    if request.method == 'POST':
+        cb_id = request.POST.get('class_batch_id')
+        lc_id = request.POST.get('live_class_id')
+        date_str = request.POST.get('date', timezone.now().strftime('%Y-%m-%d'))
+
+        if not cb_id:
+            msg = "Please select a Class & Batch."
+            if is_ajax(request):
+                return JsonResponse({'success': False, 'error': msg})
+            messages.error(request, msg)
+            return redirect('teacher_attendance_sheet')
+
+        cb = get_object_or_404(ClassBatch, id=cb_id)
+        lc = get_object_or_404(LiveClass, id=lc_id) if lc_id else None
+        
+        students = StudentProfile.objects.filter(class_batch=cb)
+
+        for student in students:
+            # Checkbox name: "student_<id>"
+            is_present = request.POST.get(f'student_{student.id}') == 'PRESENT'
+            status = Attendance.Status.PRESENT if is_present else Attendance.Status.ABSENT
+
+            att_obj, created = Attendance.objects.get_or_create(
+                student=student,
+                date=date_str,
+                class_batch=cb,
+                defaults={'status': status, 'live_class': lc}
+            )
+            if not created:
+                att_obj.status = status
+                if lc:
+                    att_obj.live_class = lc
+                att_obj.save()
+
+        msg = f"Attendance sheet for {cb} saved successfully."
+        if is_ajax(request):
+            return JsonResponse({'success': True, 'message': msg})
+        messages.success(request, msg)
+        return redirect('teacher_live_classes')
+
+    context = {
+        'assigned_class_batches': assigned_class_batches,
+        'live_classes': live_classes,
+        'selected_cb_id': selected_cb_id,
+        'selected_lc_id': selected_lc_id,
+    }
+    return render(request, 'teacher/attendance_sheet.html', context)

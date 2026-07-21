@@ -1,0 +1,49 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Login - Kidvive School Report System{% endblock %}
+
+{% block content %}
+<div class="auth-container">
+    <div class="auth-card">
+        <div class="auth-header">
+            <img src="{% static 'images/logo.png' %}" alt="Kidvive Logo">
+            <h3 class="fw-bold text-dark mb-1">Welcome Back</h3>
+            <p class="text-muted small">Sign in to your Kidvive School account</p>
+        </div>
+
+        <form id="loginForm" method="POST" action="{% url 'login' %}{% if next %}?next={{ next }}{% endif %}" onsubmit="event.preventDefault(); submitFormAjax(this);">
+            {% csrf_token %}
+            
+            <div class="mb-3">
+                <label for="username" class="form-label fw-semibold">Email or Username</label>
+                <div class="input-group">
+                    <span class="input-group-text bg-light"><i class="fa-solid fa-envelope text-muted"></i></span>
+                    <input type="text" class="form-control" id="username" name="username" placeholder="name@school.com" required>
+                </div>
+            </div>
+
+            <div class="mb-3">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <label for="password" class="form-label fw-semibold mb-0">Password</label>
+                    <a href="{% url 'forgot_password' %}" class="small text-primary text-decoration-none">Forgot Password?</a>
+                </div>
+                <div class="input-group">
+                    <span class="input-group-text bg-light"><i class="fa-solid fa-lock text-muted"></i></span>
+                    <input type="password" class="form-control" id="password" name="password" placeholder="••••••••" required>
+                </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary-custom w-100 py-2.5 mt-2 fw-semibold">
+                <i class="fa-solid fa-right-to-bracket me-2"></i> Sign In
+            </button>
+        </form>
+
+        <div class="text-center mt-4 pt-3 border-top">
+            <p class="small text-muted mb-0">Don't have an account? 
+                <a href="{% url 'register' %}{% if next %}?next={{ next }}{% endif %}" class="fw-semibold text-primary text-decoration-none">Register here</a>
+            </p>
+        </div>
+    </div>
+</div>
+{% endblock %}

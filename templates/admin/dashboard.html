@@ -1,0 +1,119 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Admin Dashboard - Kidvive School System{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-0">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="fw-bold mb-1"><i class="fa-solid fa-gauge-high text-primary me-2"></i> Admin Control Dashboard</h2>
+            <p class="text-muted mb-0">Overview of academic performance, system activity, and statistics</p>
+        </div>
+
+        <form method="GET" action="{% url 'admin_dashboard' %}" class="d-flex align-items-center bg-white p-2 rounded-3 border shadow-sm">
+            <i class="fa-solid fa-calendar-days text-muted me-2 ms-1"></i>
+            <select name="month" class="form-select form-select-sm border-0 fw-semibold" onchange="this.form.submit()">
+                {% for opt in month_options %}
+                    <option value="{{ opt.value }}" {% if opt.value == selected_month %}selected{% endif %}>{{ opt.name }}</option>
+                {% endfor %}
+            </select>
+        </form>
+    </div>
+
+    <!-- Quick Stats Cards Row -->
+    <div class="row g-4 mb-4">
+        <div class="col-xl-3 col-md-6">
+            <div class="stat-card stat-card-indigo shadow-sm">
+                <h6 class="text-white-50 text-uppercase fw-bold mb-1">Total Classes & Batches</h6>
+                <h2 class="fw-bold mb-0">{{ total_classes }} Classes / {{ total_batches }} Batches</h2>
+                <i class="fa-solid fa-school stat-icon"></i>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6">
+            <div class="stat-card stat-card-cyan shadow-sm">
+                <h6 class="text-white-50 text-uppercase fw-bold mb-1">Assignments (Selected Month)</h6>
+                <h2 class="fw-bold mb-0">{{ total_assignments }}</h2>
+                <i class="fa-solid fa-file-pen stat-icon"></i>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6">
+            <div class="stat-card stat-card-emerald shadow-sm">
+                <h6 class="text-white-50 text-uppercase fw-bold mb-1">Exams (Selected Month)</h6>
+                <h2 class="fw-bold mb-0">{{ total_exams }}</h2>
+                <i class="fa-solid fa-clipboard-check stat-icon"></i>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6">
+            <div class="stat-card stat-card-amber shadow-sm">
+                <h6 class="text-white-50 text-uppercase fw-bold mb-1">Pending Account Approvals</h6>
+                <h2 class="fw-bold mb-0">{{ pending_approvals }}</h2>
+                <i class="fa-solid fa-user-clock stat-icon"></i>
+            </div>
+        </div>
+    </div>
+
+    <!-- Charts Row -->
+    <div class="row g-4 mb-4">
+        <!-- Average Student Engagements & Performance -->
+        <div class="col-lg-12">
+            <div class="card-custom">
+                <div class="card-header-custom">
+                    <span><i class="fa-solid fa-chart-area text-primary me-2"></i> Student Engagement & Average Score across Class Batches ({{ selected_month }})</span>
+                </div>
+                <div class="card-body-custom">
+                    <div style="height: 320px;">
+                        <canvas id="engagementChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Class Statistics -->
+        <div class="col-lg-6">
+            <div class="card-custom">
+                <div class="card-header-custom">
+                    <span><i class="fa-solid fa-chart-bar text-info me-2"></i> Class Performance Distribution</span>
+                </div>
+                <div class="card-body-custom">
+                    <div style="height: 280px;">
+                        <canvas id="classChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Batch Statistics -->
+        <div class="col-lg-6">
+            <div class="card-custom">
+                <div class="card-header-custom">
+                    <span><i class="fa-solid fa-chart-pie text-purple me-2"></i> Batch Performance Distribution</span>
+                </div>
+                <div class="card-body-custom">
+                    <div style="height: 280px;">
+                        <canvas id="batchChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        const engagementLabels = {{ engagement_labels|safe }};
+        const engagementData = {{ engagement_data|safe }};
+        renderBarChart('engagementChart', engagementLabels, engagementData, 'Average Score (%)');
+
+        const classLabels = {{ class_stats_labels|safe }};
+        const classData = {{ class_stats_data|safe }};
+        renderBarChart('classChart', classLabels, classData, 'Average Score (%)');
+
+        const batchLabels = {{ batch_stats_labels|safe }};
+        const batchData = {{ batch_stats_data|safe }};
+        renderBarChart('batchChart', batchLabels, batchData, 'Average Score (%)');
+    });
+</script>
+{% endblock %}

@@ -1,0 +1,88 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}{{ exam.title }} Submissions - Teacher Panel{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-0">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="fw-bold mb-1"><i class="fa-solid fa-list-check text-primary me-2"></i> {{ exam.title }} Submissions</h2>
+            <p class="text-muted mb-0">
+                <span class="badge bg-info text-dark me-2">{{ exam.class_batch }}</span>
+                <span class="badge bg-secondary me-2">{{ exam.subject.name }}</span>
+                <span class="badge {% if exam.exam_type == 'DAILY_QUICK' %}bg-primary{% else %}bg-purple{% endif %}">{{ exam.get_exam_type_display }}</span>
+            </p>
+        </div>
+
+        <a href="{% url 'teacher_exams' %}" class="btn btn-outline-secondary">
+            <i class="fa-solid fa-arrow-left me-1"></i> Back to Exams List
+        </a>
+    </div>
+
+    <!-- Submissions Table -->
+    <div class="card-custom">
+        <div class="card-header-custom">
+            <span><i class="fa-solid fa-users me-2 text-primary"></i> Student Submissions List ({{ submissions|length }})</span>
+        </div>
+        <div class="card-body-custom p-0">
+            <div class="table-responsive">
+                <table class="table table-custom mb-0">
+                    <thead>
+                        <tr>
+                            <th>Student Name</th>
+                            <th>Status</th>
+                            <th>Score Obtained</th>
+                            <th>Percentage</th>
+                            <th>Published</th>
+                            <th>Submitted At</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for sub in submissions %}
+                        <tr>
+                            <td class="fw-bold">{{ sub.student.user.get_full_name|default:sub.student.user.username }}</td>
+                            <td>
+                                <span class="badge badge-status {% if sub.status == 'EVALUATED' %}badge-evaluated{% elif sub.status == 'SUBMITTED' %}badge-submitted{% else %}badge-pending{% endif %}">
+                                    {{ sub.get_status_display }}
+                                </span>
+                            </td>
+                            <td>
+                                {% if sub.is_published or sub.status == 'EVALUATED' %}
+                                    <strong>{{ sub.score }} / {{ exam.total_marks }}</strong>
+                                {% else %}
+                                    <span class="text-muted">Pending Evaluation</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if sub.is_published or sub.status == 'EVALUATED' %}
+                                    <span class="fw-bold text-primary">{{ sub.percentage }}%</span>
+                                {% else %}
+                                    <span class="text-muted">-</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if sub.is_published %}
+                                    <span class="badge bg-success"><i class="fa-solid fa-lock me-1"></i> Published & Locked</span>
+                                {% else %}
+                                    <span class="badge bg-warning text-dark">Draft / Unpublished</span>
+                                {% endif %}
+                            </td>
+                            <td>{{ sub.submitted_at|date:"M d, Y h:i A" }}</td>
+                            <td>
+                                <a href="{% url 'teacher_grade_exam_submission' sub.id %}" class="btn btn-sm btn-primary-custom">
+                                    <i class="fa-solid fa-eye me-1"></i> View & Grade
+                                </a>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="7" class="text-center text-muted py-4">No submissions received yet for this exam.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

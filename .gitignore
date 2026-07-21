@@ -1,0 +1,11 @@
+**/venv
+**/create_logo.py
+db.sqlite3
+**/media
+run_tests.py
+task.md
+instructions.md
+implementation_plan.md
+.env
+**/__pycache__
+**/migrations

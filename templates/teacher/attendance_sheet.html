@@ -1,0 +1,165 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Create Attendance Sheet - Teacher Workspace{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-0">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="fw-bold mb-1"><i class="fa-solid fa-clipboard-user text-primary me-2"></i> Live Class Attendance Sheet</h2>
+            <p class="text-muted mb-0">Select Class & Batch and Live Class to mark or edit student attendance</p>
+        </div>
+
+        <a href="{% url 'teacher_live_classes' %}" class="btn btn-outline-secondary">
+            <i class="fa-solid fa-arrow-left me-1"></i> Back to Live Classes
+        </a>
+    </div>
+
+    <!-- Attendance Form Card -->
+    <div class="card-custom">
+        <div class="card-header-custom bg-light">
+            <span><i class="fa-solid fa-filter text-primary me-2"></i> Attendance Selection</span>
+        </div>
+        <div class="card-body-custom">
+            <form id="attendanceSheetForm" method="POST" action="{% url 'teacher_attendance_sheet' %}" onsubmit="event.preventDefault(); submitFormAjax(this);">
+                {% csrf_token %}
+
+                <div class="row g-3 mb-4">
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold">Class & Batch *</label>
+                        <select name="class_batch_id" id="cb_select" class="form-select" onchange="updateLiveClassesDropdown()" required>
+                            <option value="">-- Select Class & Batch --</option>
+                            {% for cb in assigned_class_batches %}
+                                <option value="{{ cb.id }}" {% if selected_cb_id == cb.id|stringformat:"s" %}selected{% endif %}>{{ cb }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold">Live Class (Optional)</label>
+                        <select name="live_class_id" id="lc_select" class="form-select">
+                            <option value="">-- General Class Session --</option>
+                            {% for lc in live_classes %}
+                                <option value="{{ lc.id }}" data-cb="{{ lc.class_batch.id }}" {% if selected_lc_id == lc.id|stringformat:"s" %}selected{% endif %}>
+                                    {{ lc.title }} ({{ lc.scheduled_at|date:"M d, h:i A" }})
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="col-md-4 d-flex align-items-end">
+                        <button type="button" class="btn btn-primary-custom w-100 py-2.5 fw-semibold" onclick="loadStudentsList()">
+                            <i class="fa-solid fa-users-viewfinder me-1"></i> Load Student List
+                        </button>
+                    </div>
+                </div>
+
+                <hr class="my-4">
+
+                <!-- Loaded Student Checkboxes Section -->
+                <div id="studentsListSection" class="d-none">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h5 class="fw-bold mb-0 text-dark"><i class="fa-solid fa-user-check text-success me-2"></i> Mark Student Attendance</h5>
+                        <div>
+                            <button type="button" class="btn btn-sm btn-outline-success me-1" onclick="toggleAllCheckboxes(true)">Select All Present</button>
+                            <button type="button" class="btn btn-sm btn-outline-danger" onclick="toggleAllCheckboxes(false)">Deselect All</button>
+                        </div>
+                    </div>
+
+                    <div class="p-3 bg-light rounded-3 mb-4">
+                        <div id="studentsListContainer" class="row g-3">
+                            <!-- Dynamic Student Checkboxes Rendered Here -->
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-success-custom w-100 py-3 fs-5 fw-bold shadow-sm">
+                        <i class="fa-solid fa-floppy-disk me-2"></i> Submit Attendance Sheet
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    function updateLiveClassesDropdown() {
+        const selectedCb = document.getElementById('cb_select').value;
+        const lcSelect = document.getElementById('lc_select');
+        const options = lcSelect.querySelectorAll('option');
+
+        options.forEach(opt => {
+            if (!opt.value) return;
+            const cbAttr = opt.getAttribute('data-cb');
+            if (!selectedCb || cbAttr === selectedCb) {
+                opt.style.display = 'block';
+            } else {
+                opt.style.display = 'none';
+            }
+        });
+    }
+
+    async function loadStudentsList() {
+        const cbId = document.getElementById('cb_select').value;
+        const lcId = document.getElementById('lc_select').value;
+
+        if (!cbId) {
+            showToast('Please select a Class & Batch first.', 'warning');
+            return;
+        }
+
+        try {
+            const url = `{% url 'teacher_attendance_sheet' %}?action=load_students&class_batch_id=${cbId}&live_class_id=${lcId}`;
+            const res = await fetch(url, {
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            });
+            const data = await res.json();
+
+            if (data.success) {
+                const container = document.getElementById('studentsListContainer');
+                container.innerHTML = '';
+
+                if (data.students.length === 0) {
+                    container.innerHTML = `<div class="col-12 text-center text-muted py-3">No students assigned to this Class & Batch.</div>`;
+                } else {
+                    data.students.forEach(s => {
+                        const sHtml = `
+                            <div class="col-md-6 col-lg-4">
+                                <div class="card p-3 border-2 shadow-sm d-flex flex-row align-items-center justify-content-between">
+                                    <div>
+                                        <h6 class="fw-bold mb-0 text-dark">${s.name}</h6>
+                                        <small class="text-muted">${s.email}</small>
+                                    </div>
+                                    <div class="form-check form-switch fs-4">
+                                        <input class="form-check-input att-checkbox cursor-pointer" type="checkbox" name="student_${s.id}" value="PRESENT" ${s.is_present ? 'checked' : ''}>
+                                    </div>
+                                </div>
+                            </div>
+                        `;
+                        container.insertAdjacentHTML('beforeend', sHtml);
+                    });
+                }
+                document.getElementById('studentsListSection').classList.remove('d-none');
+            } else {
+                showToast(data.error || 'Failed to load students list.', 'danger');
+            }
+        } catch (err) {
+            console.error(err);
+            showToast('Error loading student list.', 'danger');
+        }
+    }
+
+    function toggleAllCheckboxes(checkedState) {
+        document.querySelectorAll('.att-checkbox').forEach(cb => cb.checked = checkedState);
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+        updateLiveClassesDropdown();
+        if (document.getElementById('cb_select').value) {
+            loadStudentsList();
+        }
+    });
+</script>
+{% endblock %}
