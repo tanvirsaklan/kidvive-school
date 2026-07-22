@@ -85,7 +85,7 @@
                             </div>
 
                             <div class="d-flex align-items-center">
-                                <button class="btn btn-sm btn-outline-info me-1" onclick="openViewVideoModal('{{ v.title|escapejs }}', '{{ v.get_youtube_embed_url }}', '{{ v.video_file.url|default:'' }}', '{{ v.description|escapejs }}')">
+                                <button class="btn btn-sm btn-outline-info me-1" onclick="openViewVideoModal('{{ v.title|escapejs }}', '{{ v.get_youtube_embed_url }}', '{{ v.description|escapejs }}')">
                                     <i class="fa-solid fa-eye"></i> View
                                 </button>
                                 <button class="btn btn-sm btn-outline-primary me-1" onclick="openEditVideoModal('{{ v.id }}', '{{ pl.id }}', '{{ v.title|escapejs }}', '{{ v.description|escapejs }}', '{{ v.youtube_url|escapejs }}')">

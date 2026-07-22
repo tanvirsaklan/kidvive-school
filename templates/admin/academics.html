@@ -77,7 +77,7 @@
             <div class="card-custom mb-4">
                 <div class="card-header-custom">
                     <span><i class="fa-solid fa-cubes me-2 text-purple"></i> Class & Batch Combinations</span>
-                    <button class="btn btn-sm btn-primary-custom" data-bs-toggle="modal" data-bs-target="#addClassBatchModal"><i class="fa-solid fa-plus"></i> Combine</button>
+                    <button class="btn btn-sm btn-primary-custom" data-bs-toggle="modal" data-bs-target="#addClassBatchModal"><i class="fa-solid fa-plus"></i> Combine Class & Batch</button>
                 </div>
                 <div class="card-body-custom p-0">
                     <ul class="list-group list-group-flush">
@@ -235,6 +235,40 @@
     </div>
 </div>
 
+<!-- ADDED: Class + Batch Combination Modal -->
+<div class="modal fade" id="addClassBatchModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title fw-bold">Combine Class & Batch</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <form method="POST" action="{% url 'admin_academics' %}" onsubmit="event.preventDefault(); submitFormAjax(this);">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="create_class_batch">
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Select Class</label>
+                        <select name="class_id" class="form-select" required>
+                            <option value="" selected disabled>Choose Class...</option>
+                            {% for c in classes %}
+                            <option value="{{ c.id }}">{{ c.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Select Batch</label>
+                        <select name="batch_id" class="form-select" required>
+                            <option value="" selected disabled>Choose Batch...</option>
+                            {% for b in batches %}
+                            <option value="{{ b.id }}">{{ b.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <div class="modal-footer"><button type="submit" class="btn btn-primary-custom">Combine</button></div>
+            </form>
+        </div>
+    </div>
+</div>
+
 <div class="modal fade" id="addSubjectModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
@@ -259,6 +293,49 @@
                 <input type="hidden" name="id" id="edit_subject_id">
                 <div class="modal-body"><input type="text" name="name" id="edit_subject_name" class="form-control" required></div>
                 <div class="modal-footer"><button type="submit" class="btn btn-primary-custom">Save Changes</button></div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ADDED: Assign Teacher Modal -->
+<div class="modal fade" id="assignTeacherModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title fw-bold">Assign Teacher</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <form method="POST" action="{% url 'admin_academics' %}" onsubmit="event.preventDefault(); submitFormAjax(this);">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="assign_teacher">
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Teacher</label>
+                        <select name="teacher_id" class="form-select" required>
+                            <option value="" selected disabled>Select Teacher...</option>
+                            {% for t in teachers %}
+                            <option value="{{ t.id }}">{{ t.get_full_name|default:t.username }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Class & Batch</label>
+                        <select name="class_batch_id" class="form-select" required>
+                            <option value="" selected disabled>Select Class & Batch...</option>
+                            {% for cb in class_batches %}
+                            <option value="{{ cb.id }}">{{ cb }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Subject</label>
+                        <select name="subject_id" class="form-select" required>
+                            <option value="" selected disabled>Select Subject...</option>
+                            {% for s in subjects %}
+                            <option value="{{ s.id }}">{{ s.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <div class="modal-footer"><button type="submit" class="btn btn-success-custom">Assign</button></div>
             </form>
         </div>
     </div>
