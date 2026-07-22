@@ -3,7 +3,7 @@ from django.contrib.auth import login, logout, authenticate
 from django.contrib import messages
 from django.http import JsonResponse
 from django.urls import reverse
-from core.models import User, StudentProfile, ParentProfile
+from core.models import User, StudentProfile, Course
 
 def is_ajax(request):
     return request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.content_type == 'application/json'
@@ -15,8 +15,6 @@ def get_role_dashboard_url(user):
         return reverse('teacher_dashboard')
     elif user.role == User.Role.STUDENT:
         return reverse('student_dashboard')
-    elif user.role == User.Role.PARENT:
-        return reverse('parent_dashboard')
     return reverse('login')
 
 def login_view(request):
@@ -65,37 +63,45 @@ def register_view(request):
         return redirect(get_role_dashboard_url(request.user))
 
     next_url = request.GET.get('next', '')
+    courses = Course.objects.all()
 
     if request.method == 'POST':
-        role = request.POST.get('role', 'STUDENT')
         name = request.POST.get('name', '').strip()
         email = request.POST.get('email', '').strip().lower()
         phone = request.POST.get('phone', '').strip()
         password = request.POST.get('password', '')
         confirm_password = request.POST.get('confirm_password', '')
-        parent_email = request.POST.get('parent_email', '').strip().lower()
-        child_email = request.POST.get('child_email', '').strip().lower()
+        course_id = request.POST.get('course_id')
 
-        if not name or not email or not password:
+        if not name or not email or not phone or not password or not course_id:
             msg = "Please fill in all required fields."
             if is_ajax(request):
                 return JsonResponse({'success': False, 'error': msg})
             messages.error(request, msg)
-            return render(request, 'auth/register.html', {'next': next_url})
+            return render(request, 'auth/register.html', {'next': next_url, 'courses': courses})
 
         if password != confirm_password:
             msg = "Passwords do not match."
             if is_ajax(request):
                 return JsonResponse({'success': False, 'error': msg})
             messages.error(request, msg)
-            return render(request, 'auth/register.html', {'next': next_url})
+            return render(request, 'auth/register.html', {'next': next_url, 'courses': courses})
 
         if User.objects.filter(email__iexact=email).exists():
             msg = "An account with this email already exists."
             if is_ajax(request):
                 return JsonResponse({'success': False, 'error': msg})
             messages.error(request, msg)
-            return render(request, 'auth/register.html', {'next': next_url})
+            return render(request, 'auth/register.html', {'next': next_url, 'courses': courses})
+
+        try:
+            selected_course = Course.objects.get(id=course_id)
+        except Course.DoesNotExist:
+            msg = "Selected course does not exist."
+            if is_ajax(request):
+                return JsonResponse({'success': False, 'error': msg})
+            messages.error(request, msg)
+            return render(request, 'auth/register.html', {'next': next_url, 'courses': courses})
 
         # Generate unique username from email
         username = email.split('@')[0]
@@ -115,14 +121,11 @@ def register_view(request):
             first_name=first_name,
             last_name=last_name,
             phone=phone,
-            role=role,
+            role=User.Role.STUDENT,
             is_approved=False
         )
 
-        if role == User.Role.STUDENT:
-            StudentProfile.objects.create(user=user, parent_email_input=parent_email)
-        elif role == User.Role.PARENT:
-            ParentProfile.objects.create(user=user, child_email_input=child_email)
+        StudentProfile.objects.create(user=user, course=selected_course)
 
         success_msg = "Registration successful! Your account is pending admin approval."
         target_login = f"{reverse('login')}?next={next_url}" if next_url else reverse('login')
@@ -134,7 +137,7 @@ def register_view(request):
         messages.success(request, success_msg)
         return redirect(target_login)
 
-    return render(request, 'auth/register.html', {'next': next_url})
+    return render(request, 'auth/register.html', {'next': next_url, 'courses': courses})
 
 
 def logout_view(request):

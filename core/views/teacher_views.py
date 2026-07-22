@@ -6,7 +6,7 @@ from django.utils import timezone
 import json
 
 from core.models import (
-    User, ClassBatch, Subject, TeacherAssignment, StudentProfile,
+    User, Course, Batch, Subject, TeacherAssignment, StudentProfile,
     LiveClass, Attendance, Assignment, AssignmentSubmission, Exam, ExamQuestion,
     ExamSubmission, ExamAnswer
 )
@@ -26,7 +26,7 @@ def is_ajax(request):
 @teacher_required
 def teacher_dashboard(request):
     teacher = request.user
-    assignments = TeacherAssignment.objects.filter(teacher=teacher).select_related('class_batch', 'subject')
+    assignments = TeacherAssignment.objects.filter(teacher=teacher).select_related('course', 'batch', 'subject')
     
     live_classes = LiveClass.objects.filter(teacher=teacher).order_by('-scheduled_at')[:5]
     recent_assignments = Assignment.objects.filter(teacher=teacher).order_by('-created_at')[:5]
@@ -44,8 +44,16 @@ def teacher_dashboard(request):
 @teacher_required
 def teacher_live_classes(request):
     teacher = request.user
-    teacher_assignments = TeacherAssignment.objects.filter(teacher=teacher).select_related('class_batch')
-    assigned_class_batches = list({ta.class_batch for ta in teacher_assignments})
+    teacher_assignments = TeacherAssignment.objects.filter(teacher=teacher).select_related('course', 'batch')
+    
+    # Get distinct (course, batch) pairs
+    assigned_course_batches = []
+    seen = set()
+    for ta in teacher_assignments:
+        pair = (ta.course, ta.batch)
+        if pair not in seen:
+            seen.add(pair)
+            assigned_course_batches.append({'course': ta.course, 'batch': ta.batch})
 
     if request.method == 'POST':
         action = request.POST.get('action')
@@ -70,16 +78,20 @@ def teacher_live_classes(request):
             description = request.POST.get('description', '').strip()
             meeting_link = request.POST.get('meeting_link', '').strip()
             scheduled_at = request.POST.get('scheduled_at')
-            class_batch_id = request.POST.get('class_batch_id')
+            course_batch = request.POST.get('course_batch') # format: "course_id:batch_id"
 
-            if title and meeting_link and scheduled_at and class_batch_id:
-                cb = get_object_or_404(ClassBatch, id=class_batch_id)
+            if title and meeting_link and scheduled_at and course_batch:
+                c_id, b_id = map(int, course_batch.split(':'))
+                course = get_object_or_404(Course, id=c_id)
+                batch = get_object_or_404(Batch, id=b_id)
+                
                 LiveClass.objects.create(
                     title=title,
                     description=description,
                     meeting_link=meeting_link,
                     scheduled_at=scheduled_at,
-                    class_batch=cb,
+                    course=course,
+                    batch=batch,
                     teacher=teacher
                 )
                 msg = "Live class scheduled successfully."
@@ -92,7 +104,7 @@ def teacher_live_classes(request):
     live_classes = LiveClass.objects.filter(teacher=teacher).order_by('-scheduled_at')
     context = {
         'live_classes': live_classes,
-        'assigned_class_batches': assigned_class_batches,
+        'assigned_course_batches': assigned_course_batches,
     }
     return render(request, 'teacher/live_classes.html', context)
 
@@ -100,7 +112,7 @@ def teacher_live_classes(request):
 @teacher_required
 def teacher_assignments(request):
     teacher = request.user
-    teacher_assignments = TeacherAssignment.objects.filter(teacher=teacher).select_related('class_batch', 'subject')
+    teacher_assignments = TeacherAssignment.objects.filter(teacher=teacher).select_related('course', 'batch', 'subject')
 
     if request.method == 'POST':
         action = request.POST.get('action')
@@ -108,19 +120,21 @@ def teacher_assignments(request):
         if action == 'create_assignment':
             title = request.POST.get('title', '').strip()
             question_text = request.POST.get('question_text', '').strip()
-            assignment_pair = request.POST.get('assignment_pair') # format: "class_batch_id:subject_id"
+            assignment_pair = request.POST.get('assignment_pair') # format: "course_id:batch_id:subject_id"
             total_marks = request.POST.get('total_marks', 100)
             due_date = request.POST.get('due_date')
 
             if title and question_text and assignment_pair and due_date:
-                cb_id, sub_id = map(int, assignment_pair.split(':'))
-                cb = get_object_or_404(ClassBatch, id=cb_id)
+                c_id, b_id, sub_id = map(int, assignment_pair.split(':'))
+                course = get_object_or_404(Course, id=c_id)
+                batch = get_object_or_404(Batch, id=b_id)
                 sub = get_object_or_404(Subject, id=sub_id)
 
                 Assignment.objects.create(
                     title=title,
                     question_text=question_text,
-                    class_batch=cb,
+                    course=course,
+                    batch=batch,
                     subject=sub,
                     teacher=teacher,
                     total_marks=total_marks,
@@ -187,7 +201,7 @@ def teacher_assignments(request):
 @teacher_required
 def teacher_exams(request):
     teacher = request.user
-    teacher_assignments = TeacherAssignment.objects.filter(teacher=teacher).select_related('class_batch', 'subject')
+    teacher_assignments = TeacherAssignment.objects.filter(teacher=teacher).select_related('course', 'batch', 'subject')
 
     if request.method == 'POST':
         action = request.POST.get('action')
@@ -209,13 +223,14 @@ def teacher_exams(request):
         else:
             title = request.POST.get('title', '').strip()
             exam_type = request.POST.get('exam_type', Exam.ExamType.DAILY_QUICK)
-            assignment_pair = request.POST.get('assignment_pair') # format: "class_batch_id:subject_id"
+            assignment_pair = request.POST.get('assignment_pair') # format: "course_id:batch_id:subject_id"
             scheduled_at = request.POST.get('scheduled_at')
             questions_json = request.POST.get('questions_data')
 
             if title and assignment_pair and questions_json:
-                cb_id, sub_id = map(int, assignment_pair.split(':'))
-                cb = get_object_or_404(ClassBatch, id=cb_id)
+                c_id, b_id, sub_id = map(int, assignment_pair.split(':'))
+                course = get_object_or_404(Course, id=c_id)
+                batch = get_object_or_404(Batch, id=b_id)
                 sub = get_object_or_404(Subject, id=sub_id)
 
                 questions_data = json.loads(questions_json)
@@ -224,7 +239,8 @@ def teacher_exams(request):
                 exam = Exam.objects.create(
                     title=title,
                     exam_type=exam_type,
-                    class_batch=cb,
+                    course=course,
+                    batch=batch,
                     subject=sub,
                     teacher=teacher,
                     scheduled_at=scheduled_at or timezone.now(),
@@ -327,37 +343,42 @@ def teacher_grade_exam_submission(request, submission_id):
 def teacher_attendance_sheet(request):
     """View to load student list, create, and edit attendance sheets for live classes."""
     teacher = request.user
-    teacher_assignments = TeacherAssignment.objects.filter(teacher=teacher).select_related('class_batch')
-    assigned_class_batches = list({ta.class_batch for ta in teacher_assignments})
+    teacher_assignments = TeacherAssignment.objects.filter(teacher=teacher).select_related('course', 'batch')
+    
+    # Get distinct (course, batch) pairs
+    assigned_course_batches = []
+    seen = set()
+    for ta in teacher_assignments:
+        pair = (ta.course, ta.batch)
+        if pair not in seen:
+            seen.add(pair)
+            assigned_course_batches.append({'course': ta.course, 'batch': ta.batch})
 
     # Optional query parameters
-    selected_cb_id = request.GET.get('class_batch_id')
+    selected_course_id = request.GET.get('course_id')
+    selected_batch_id = request.GET.get('batch_id')
     selected_lc_id = request.GET.get('live_class_id')
     action = request.GET.get('action')
 
     live_classes = LiveClass.objects.filter(teacher=teacher).order_by('-scheduled_at')
-    if selected_cb_id:
-        live_classes = live_classes.filter(class_batch_id=selected_cb_id)
+    if selected_course_id and selected_batch_id:
+        live_classes = live_classes.filter(course_id=selected_course_id, batch_id=selected_batch_id)
 
-    # AJAX endpoint to load student list for selected Class & Batch
+    # AJAX endpoint to load student list for selected Course & Batch
     if is_ajax(request) and action == 'load_students':
-        cb_id = selected_cb_id
+        c_id = selected_course_id
+        b_id = selected_batch_id
         lc_id = selected_lc_id
-        if not cb_id:
-            return JsonResponse({'success': False, 'error': 'Please select a Class & Batch.'})
+        if not c_id or not b_id or not lc_id:
+            return JsonResponse({'success': False, 'error': 'Please select Course, Batch, and Live Class.'})
         
-        students = StudentProfile.objects.filter(class_batch_id=cb_id).select_related('user')
+        students = StudentProfile.objects.filter(course_id=c_id, batch_id=b_id).select_related('user')
         
         # Check existing attendance records
         existing_att = {}
-        if lc_id:
-            lc = get_object_or_404(LiveClass, id=lc_id)
-            for att in Attendance.objects.filter(class_batch_id=cb_id, live_class=lc):
-                existing_att[att.student_id] = att.status
-        else:
-            today = timezone.now().date()
-            for att in Attendance.objects.filter(class_batch_id=cb_id, date=today):
-                existing_att[att.student_id] = att.status
+        lc = get_object_or_404(LiveClass, id=lc_id)
+        for att in Attendance.objects.filter(course_id=c_id, batch_id=b_id, live_class=lc):
+            existing_att[att.student_id] = att.status
 
         student_list = []
         for s in students:
@@ -373,49 +394,47 @@ def teacher_attendance_sheet(request):
 
     # POST submit / edit attendance sheet
     if request.method == 'POST':
-        cb_id = request.POST.get('class_batch_id')
+        c_id = request.POST.get('course_id')
+        b_id = request.POST.get('batch_id')
         lc_id = request.POST.get('live_class_id')
-        date_str = request.POST.get('date', timezone.now().strftime('%Y-%m-%d'))
 
-        if not cb_id:
-            msg = "Please select a Class & Batch."
+        if not c_id or not b_id or not lc_id:
+            msg = "Please select Course, Batch, and Live Class."
             if is_ajax(request):
                 return JsonResponse({'success': False, 'error': msg})
             messages.error(request, msg)
             return redirect('teacher_attendance_sheet')
 
-        cb = get_object_or_404(ClassBatch, id=cb_id)
-        lc = get_object_or_404(LiveClass, id=lc_id) if lc_id else None
+        course = get_object_or_404(Course, id=c_id)
+        batch = get_object_or_404(Batch, id=b_id)
+        lc = get_object_or_404(LiveClass, id=lc_id)
         
-        students = StudentProfile.objects.filter(class_batch=cb)
+        students = StudentProfile.objects.filter(course=course, batch=batch)
 
         for student in students:
-            # Checkbox name: "student_<id>"
             is_present = request.POST.get(f'student_{student.id}') == 'PRESENT'
             status = Attendance.Status.PRESENT if is_present else Attendance.Status.ABSENT
 
             att_obj, created = Attendance.objects.get_or_create(
                 student=student,
-                date=date_str,
-                class_batch=cb,
-                defaults={'status': status, 'live_class': lc}
+                live_class=lc,
+                defaults={'status': status, 'course': course, 'batch': batch, 'date': lc.scheduled_at.date()}
             )
             if not created:
                 att_obj.status = status
-                if lc:
-                    att_obj.live_class = lc
                 att_obj.save()
 
-        msg = f"Attendance sheet for {cb} saved successfully."
+        msg = f"Attendance sheet for {course.name} Batch {batch.name} saved successfully."
         if is_ajax(request):
             return JsonResponse({'success': True, 'message': msg})
         messages.success(request, msg)
         return redirect('teacher_live_classes')
 
     context = {
-        'assigned_class_batches': assigned_class_batches,
+        'assigned_course_batches': assigned_course_batches,
         'live_classes': live_classes,
-        'selected_cb_id': selected_cb_id,
+        'selected_course_id': selected_course_id,
+        'selected_batch_id': selected_batch_id,
         'selected_lc_id': selected_lc_id,
     }
     return render(request, 'teacher/attendance_sheet.html', context)

@@ -32,7 +32,7 @@
                                 <span class="badge bg-secondary">{{ a.subject.name }}</span>
                             </div>
                             <div class="d-flex justify-content-between align-items-center text-muted small">
-                                <span><i class="fa-solid fa-users me-1"></i>{{ a.class_batch }}</span>
+                                <span><i class="fa-solid fa-users me-1"></i>{{ a.course.name }} Batch {{ a.batch.name }}</span>
                                 <span><i class="fa-regular fa-clock me-1"></i>Due: {{ a.due_date|date:"M d, h:i A" }}</span>
                             </div>
                         </a>
@@ -50,7 +50,7 @@
                 <div class="card-header-custom bg-light">
                     <div>
                         <h5 class="fw-bold mb-1">{{ selected_assignment.title }}</h5>
-                        <span class="badge bg-info text-dark me-2">{{ selected_assignment.class_batch }}</span>
+                        <span class="badge bg-info text-dark me-2">{{ selected_assignment.course.name }} Batch {{ selected_assignment.batch.name }}</span>
                         <span class="badge bg-secondary me-2">{{ selected_assignment.subject.name }}</span>
                         <span class="small text-muted me-3">Total Marks: <strong>{{ selected_assignment.total_marks }}</strong></span>
                         <button class="btn btn-sm btn-outline-primary" onclick="openEditTeacherAssignmentModal('{{ selected_assignment.id }}', '{{ selected_assignment.title|escapejs }}', '{{ selected_assignment.question_text|escapejs }}', '{{ selected_assignment.total_marks }}')">
@@ -139,11 +139,11 @@
                 <input type="hidden" name="action" value="create_assignment">
                 <div class="modal-body">
                     <div class="mb-3">
-                        <label class="form-label fw-semibold">Class, Batch & Subject *</label>
+                        <label class="form-label fw-semibold">Course, Batch & Subject *</label>
                         <select name="assignment_pair" class="form-select" required>
-                            <option value="">-- Select Class Batch & Subject --</option>
+                            <option value="">-- Select Course Batch & Subject --</option>
                             {% for ta in teacher_assignments %}
-                                <option value="{{ ta.class_batch.id }}:{{ ta.subject.id }}">{{ ta.class_batch }} - {{ ta.subject.name }}</option>
+                                <option value="{{ ta.course.id }}:{{ ta.batch.id }}:{{ ta.subject.id }}">{{ ta.course.name }} Batch {{ ta.batch.name }} - {{ ta.subject.name }}</option>
                             {% endfor %}
                         </select>
                     </div>

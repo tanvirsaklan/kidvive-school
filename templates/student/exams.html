@@ -1,0 +1,171 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Examinations - Student Workspace{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-0 d-flex flex-column" style="min-height: calc(100vh - 100px);">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+            <h2 class="fw-bold mb-1"><i class="fa-solid fa-clipboard-question text-success me-2"></i> Examinations</h2>
+            <p class="text-muted mb-0">Attend quizzes, recap exams, and track your grading achievements</p>
+        </div>
+    </div>
+
+    <!-- Daily Quick Tests Table -->
+    <div class="card-custom mb-3 flex-fill d-flex flex-column" style="height: 40vh;">
+        <div class="card-header-custom bg-light py-2">
+            <span><i class="fa-solid fa-bolt text-primary me-2"></i> Daily Quick Tests</span>
+        </div>
+        <div class="card-body-custom p-0 flex-grow-1 overflow-hidden d-flex flex-column">
+            <div class="table-responsive flex-grow-1 exam-table-container">
+                <table class="table table-custom mb-0">
+                    <thead>
+                        <tr>
+                            <th>Title</th>
+                            <th class="d-none d-md-table-cell">Subject</th>
+                            <th class="d-none d-md-table-cell">Total Marks</th>
+                            <th>Scheduled At</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in daily_exams %}
+                        <tr>
+                            <td class="fw-bold">
+                                {{ item.obj.title }}
+                                <div class="d-md-none text-muted small mt-1">
+                                    Subject: {{ item.obj.subject.name }} | Marks: {{ item.obj.total_marks }}
+                                </div>
+                            </td>
+                            <td class="d-none d-md-table-cell"><span class="badge bg-secondary">{{ item.obj.subject.name }}</span></td>
+                            <td class="d-none d-md-table-cell text-center">{{ item.obj.total_marks }}</td>
+                            <td>{{ item.obj.scheduled_at|date:"M d, Y h:i A" }}</td>
+                            <td>
+                                <span class="badge badge-status {% if item.status == 'EVALUATED' %}badge-evaluated{% elif item.status == 'SUBMITTED' %}badge-submitted{% else %}badge-pending{% endif %}">
+                                    {{ item.status }}
+                                </span>
+                            </td>
+                            <td>
+                                {% if item.status == 'EVALUATED' and item.sub.is_published %}
+                                    <button class="btn btn-sm btn-success-custom me-1" onclick="openExamMarksDetails('{{ item.obj.title|escapejs }}', '{{ item.sub.score }}', '{{ item.obj.total_marks }}', '{{ item.sub.percentage }}', '{{ item.sub.teacher_comments|escapejs }}')">
+                                        View Details Marks
+                                    </button>
+                                {% else %}
+                                    <button class="btn btn-sm btn-outline-secondary me-1" disabled title="Disabled until marks are published by teacher">
+                                        View Details Marks
+                                    </button>
+                                    {% if item.status == 'PENDING' %}
+                                        <a href="{% url 'take_exam' item.obj.id %}" class="btn btn-sm btn-primary-custom">Attempt Test</a>
+                                    {% endif %}
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="6" class="text-center text-muted py-4">No daily quick tests found.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Monthly Recap Tests Table -->
+    <div class="card-custom flex-fill d-flex flex-column" style="height: 40vh;">
+        <div class="card-header-custom bg-light py-2">
+            <span><i class="fa-solid fa-calendar text-purple me-2"></i> Monthly Recap Tests</span>
+        </div>
+        <div class="card-body-custom p-0 flex-grow-1 overflow-hidden d-flex flex-column">
+            <div class="table-responsive flex-grow-1 exam-table-container">
+                <table class="table table-custom mb-0">
+                    <thead>
+                        <tr>
+                            <th>Title</th>
+                            <th class="d-none d-md-table-cell">Subject</th>
+                            <th class="d-none d-md-table-cell">Total Marks</th>
+                            <th>Scheduled At</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in monthly_exams %}
+                        <tr>
+                            <td class="fw-bold">
+                                {{ item.obj.title }}
+                                <div class="d-md-none text-muted small mt-1">
+                                    Subject: {{ item.obj.subject.name }} | Marks: {{ item.obj.total_marks }}
+                                </div>
+                            </td>
+                            <td class="d-none d-md-table-cell"><span class="badge bg-secondary">{{ item.obj.subject.name }}</span></td>
+                            <td class="d-none d-md-table-cell text-center">{{ item.obj.total_marks }}</td>
+                            <td>{{ item.obj.scheduled_at|date:"M d, Y h:i A" }}</td>
+                            <td>
+                                <span class="badge badge-status {% if item.status == 'EVALUATED' %}badge-evaluated{% elif item.status == 'SUBMITTED' %}badge-submitted{% else %}badge-pending{% endif %}">
+                                    {{ item.status }}
+                                </span>
+                            </td>
+                            <td>
+                                {% if item.status == 'EVALUATED' and item.sub.is_published %}
+                                    <button class="btn btn-sm btn-success-custom me-1" onclick="openExamMarksDetails('{{ item.obj.title|escapejs }}', '{{ item.sub.score }}', '{{ item.obj.total_marks }}', '{{ item.sub.percentage }}', '{{ item.sub.teacher_comments|escapejs }}')">
+                                        View Details Marks
+                                    </button>
+                                {% else %}
+                                    <button class="btn btn-sm btn-outline-secondary me-1" disabled title="Disabled until marks are published by teacher">
+                                        View Details Marks
+                                    </button>
+                                    {% if item.status == 'PENDING' %}
+                                        <a href="{% url 'take_exam' item.obj.id %}" class="btn btn-sm btn-primary-custom">Attempt Test</a>
+                                    {% endif %}
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="6" class="text-center text-muted py-4">No monthly recap tests found.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: View Detailed Marks -->
+<div class="modal fade" id="viewMarksModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-light">
+                <h5 class="modal-title fw-bold" id="marks_modal_title">Detailed Performance Evaluation</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="text-center p-3 mb-3 bg-primary bg-opacity-10 rounded-3">
+                    <h3 class="fw-bold text-primary mb-1" id="marks_score_display"></h3>
+                    <span class="badge bg-success fs-6" id="marks_percentage_badge"></span>
+                </div>
+                <div class="mb-2">
+                    <label class="fw-semibold text-dark mb-1">Teacher Comments:</label>
+                    <p class="p-3 bg-light border rounded-3 mb-0" id="marks_comments_display"></p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    function openExamMarksDetails(title, score, total, perc, comments) {
+        document.getElementById('marks_modal_title').innerText = `Exam Score: ${title}`;
+        document.getElementById('marks_score_display').innerText = `${score} / ${total}`;
+        document.getElementById('marks_percentage_badge').innerText = `${perc}% Grade`;
+        document.getElementById('marks_comments_display').innerText = comments || 'No comments added by teacher.';
+        showModalById('viewMarksModal');
+    }
+</script>
+{% endblock %}

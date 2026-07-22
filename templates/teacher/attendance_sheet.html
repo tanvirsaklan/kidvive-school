@@ -8,7 +8,7 @@
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
             <h2 class="fw-bold mb-1"><i class="fa-solid fa-clipboard-user text-primary me-2"></i> Live Class Attendance Sheet</h2>
-            <p class="text-muted mb-0">Select Class & Batch and Live Class to mark or edit student attendance</p>
+            <p class="text-muted mb-0">Select Course & Batch and Live Class to mark or edit student attendance</p>
         </div>
 
         <a href="{% url 'teacher_live_classes' %}" class="btn btn-outline-secondary">
@@ -24,24 +24,28 @@
         <div class="card-body-custom">
             <form id="attendanceSheetForm" method="POST" action="{% url 'teacher_attendance_sheet' %}" onsubmit="event.preventDefault(); submitFormAjax(this);">
                 {% csrf_token %}
+                <input type="hidden" name="course_id" id="hidden_course_id">
+                <input type="hidden" name="batch_id" id="hidden_batch_id">
 
                 <div class="row g-3 mb-4">
                     <div class="col-md-4">
-                        <label class="form-label fw-semibold">Class & Batch *</label>
-                        <select name="class_batch_id" id="cb_select" class="form-select" onchange="updateLiveClassesDropdown()" required>
-                            <option value="">-- Select Class & Batch --</option>
-                            {% for cb in assigned_class_batches %}
-                                <option value="{{ cb.id }}" {% if selected_cb_id == cb.id|stringformat:"s" %}selected{% endif %}>{{ cb }}</option>
+                        <label class="form-label fw-semibold">Course & Batch *</label>
+                        <select name="course_batch" id="cb_select" class="form-select" onchange="updateLiveClassesDropdown()" required>
+                            <option value="">-- Select Course & Batch --</option>
+                            {% for cb in assigned_course_batches %}
+                                <option value="{{ cb.course.id }}:{{ cb.batch.id }}" {% if selected_course_id == cb.course.id|stringformat:"s" and selected_batch_id == cb.batch.id|stringformat:"s" %}selected{% endif %}>
+                                    {{ cb.course.name }} Batch {{ cb.batch.name }}
+                                </option>
                             {% endfor %}
                         </select>
                     </div>
 
                     <div class="col-md-4">
-                        <label class="form-label fw-semibold">Live Class (Optional)</label>
-                        <select name="live_class_id" id="lc_select" class="form-select">
-                            <option value="">-- General Class Session --</option>
+                        <label class="form-label fw-semibold">Live Class *</label>
+                        <select name="live_class_id" id="lc_select" class="form-select" required>
+                            <option value="" disabled selected>-- Select Live Class * --</option>
                             {% for lc in live_classes %}
-                                <option value="{{ lc.id }}" data-cb="{{ lc.class_batch.id }}" {% if selected_lc_id == lc.id|stringformat:"s" %}selected{% endif %}>
+                                <option value="{{ lc.id }}" data-course="{{ lc.course.id }}" data-batch="{{ lc.batch.id }}" {% if selected_lc_id == lc.id|stringformat:"s" %}selected{% endif %}>
                                     {{ lc.title }} ({{ lc.scheduled_at|date:"M d, h:i A" }})
                                 </option>
                             {% endfor %}
@@ -86,32 +90,58 @@
 {% block extra_js %}
 <script>
     function updateLiveClassesDropdown() {
-        const selectedCb = document.getElementById('cb_select').value;
+        const cbSelect = document.getElementById('cb_select').value;
         const lcSelect = document.getElementById('lc_select');
         const options = lcSelect.querySelectorAll('option');
 
+        if (!cbSelect) {
+            options.forEach(opt => {
+                if (opt.value) opt.style.display = 'none';
+            });
+            return;
+        }
+
+        const [cId, bId] = cbSelect.split(':');
+
         options.forEach(opt => {
             if (!opt.value) return;
-            const cbAttr = opt.getAttribute('data-cb');
-            if (!selectedCb || cbAttr === selectedCb) {
+            const cAttr = opt.getAttribute('data-course');
+            const bAttr = opt.getAttribute('data-batch');
+            if (cAttr === cId && bAttr === bId) {
                 opt.style.display = 'block';
             } else {
                 opt.style.display = 'none';
             }
         });
+        
+        // Reset selection if hidden
+        const selectedOpt = lcSelect.options[lcSelect.selectedIndex];
+        if (selectedOpt && selectedOpt.value && selectedOpt.style.display === 'none') {
+            lcSelect.selectedIndex = 0;
+        }
     }
 
     async function loadStudentsList() {
-        const cbId = document.getElementById('cb_select').value;
+        const cbValue = document.getElementById('cb_select').value;
         const lcId = document.getElementById('lc_select').value;
 
-        if (!cbId) {
-            showToast('Please select a Class & Batch first.', 'warning');
+        if (!cbValue) {
+            showToast('Please select Course & Batch first.', 'warning');
+            return;
+        }
+        if (!lcId) {
+            showToast('Please select a Live Class first.', 'warning');
             return;
         }
 
+        const [cId, bId] = cbValue.split(':');
+        
+        // Update hidden input fields for the form submit POST
+        document.getElementById('hidden_course_id').value = cId;
+        document.getElementById('hidden_batch_id').value = bId;
+
         try {
-            const url = `{% url 'teacher_attendance_sheet' %}?action=load_students&class_batch_id=${cbId}&live_class_id=${lcId}`;
+            const url = `{% url 'teacher_attendance_sheet' %}?action=load_students&course_id=${cId}&batch_id=${bId}&live_class_id=${lcId}`;
             const res = await fetch(url, {
                 headers: { 'X-Requested-With': 'XMLHttpRequest' }
             });
@@ -122,7 +152,7 @@
                 container.innerHTML = '';
 
                 if (data.students.length === 0) {
-                    container.innerHTML = `<div class="col-12 text-center text-muted py-3">No students assigned to this Class & Batch.</div>`;
+                    container.innerHTML = `<div class="col-12 text-center text-muted py-3">No students assigned to this Course & Batch.</div>`;
                 } else {
                     data.students.forEach(s => {
                         const sHtml = `

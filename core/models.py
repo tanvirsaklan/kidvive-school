@@ -3,6 +3,7 @@ from django.contrib.auth.models import AbstractUser
 from django.core.validators import MinValueValidator, MaxValueValidator
 from django.utils import timezone
 from django.db.models import Avg, Sum
+from django.core.exceptions import ValidationError
 import re
 
 class User(AbstractUser):
@@ -10,11 +11,18 @@ class User(AbstractUser):
         ADMIN = 'ADMIN', 'Admin'
         TEACHER = 'TEACHER', 'Teacher'
         STUDENT = 'STUDENT', 'Student'
-        PARENT = 'PARENT', 'Parent'
 
     role = models.CharField(max_length=20, choices=Role.choices, default=Role.STUDENT)
     phone = models.CharField(max_length=20, blank=True, null=True)
     is_approved = models.BooleanField(default=False)
+
+    def clean(self):
+        super().clean()
+        if self.role in [self.Role.STUDENT, self.Role.TEACHER]:
+            if not self.email:
+                raise ValidationError({'email': "Email is mandatory for students and teachers."})
+            if not self.phone:
+                raise ValidationError({'phone': "Phone number is mandatory for students and teachers."})
 
     def save(self, *args, **kwargs):
         # Admins and Teachers are approved by default
@@ -26,11 +34,11 @@ class User(AbstractUser):
         return f"{self.get_full_name() or self.username} ({self.role})"
 
 
-class SchoolClass(models.Model):
-    name = models.CharField(max_length=50, unique=True) # e.g. Class 9, Class 10
+class Course(models.Model):
+    name = models.CharField(max_length=50, unique=True) # e.g. Course 9, Course 10
 
     class Meta:
-        verbose_name_plural = "School Classes"
+        verbose_name_plural = "Courses"
 
     def __str__(self):
         return self.name
@@ -46,18 +54,6 @@ class Batch(models.Model):
         return self.name
 
 
-class ClassBatch(models.Model):
-    school_class = models.ForeignKey(SchoolClass, on_delete=models.CASCADE, related_name="batches")
-    batch = models.ForeignKey(Batch, on_delete=models.CASCADE, related_name="classes")
-
-    class Meta:
-        unique_together = ('school_class', 'batch')
-        verbose_name_plural = "Class Batches"
-
-    def __str__(self):
-        return f"{self.school_class.name} {self.batch.name}"
-
-
 class Subject(models.Model):
     name = models.CharField(max_length=100, unique=True)
 
@@ -67,33 +63,26 @@ class Subject(models.Model):
 
 class TeacherAssignment(models.Model):
     teacher = models.ForeignKey(User, on_delete=models.CASCADE, limit_choices_to={'role': User.Role.TEACHER}, related_name="teacher_assignments")
-    class_batch = models.ForeignKey(ClassBatch, on_delete=models.CASCADE, related_name="teacher_assignments")
+    course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name="teacher_assignments")
+    batch = models.ForeignKey(Batch, on_delete=models.CASCADE, related_name="teacher_assignments")
     subject = models.ForeignKey(Subject, on_delete=models.CASCADE, related_name="teacher_assignments")
 
     class Meta:
-        unique_together = ('teacher', 'class_batch', 'subject')
+        unique_together = ('teacher', 'course', 'batch', 'subject')
 
     def __str__(self):
-        return f"{self.teacher.get_full_name() or self.teacher.username} - {self.class_batch} ({self.subject.name})"
+        return f"{self.teacher.get_full_name() or self.teacher.username} - {self.course.name} {self.batch.name} ({self.subject.name})"
 
 
 class StudentProfile(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="student_profile")
-    class_batch = models.ForeignKey(ClassBatch, on_delete=models.SET_NULL, null=True, blank=True, related_name="students")
-    parent_email_input = models.EmailField(blank=True, null=True)
+    course = models.ForeignKey(Course, on_delete=models.SET_NULL, null=True, blank=True, related_name="students")
+    batch = models.ForeignKey(Batch, on_delete=models.SET_NULL, null=True, blank=True, related_name="students")
 
     def __str__(self):
-        class_str = str(self.class_batch) if self.class_batch else "Unassigned Class"
-        return f"{self.user.get_full_name() or self.user.username} [{class_str}]"
-
-
-class ParentProfile(models.Model):
-    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="parent_profile")
-    child_email_input = models.EmailField(blank=True, null=True)
-    children = models.ManyToManyField(StudentProfile, blank=True, related_name="parents")
-
-    def __str__(self):
-        return f"Parent: {self.user.get_full_name() or self.user.username}"
+        course_str = self.course.name if self.course else "Unassigned Course"
+        batch_str = self.batch.name if self.batch else "Unassigned Batch"
+        return f"{self.user.get_full_name() or self.user.username} [{course_str} - {batch_str}]"
 
 
 class LiveClass(models.Model):
@@ -101,7 +90,8 @@ class LiveClass(models.Model):
     description = models.TextField(blank=True)
     meeting_link = models.URLField()
     scheduled_at = models.DateTimeField()
-    class_batch = models.ForeignKey(ClassBatch, on_delete=models.CASCADE, related_name="live_classes")
+    course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name="live_classes")
+    batch = models.ForeignKey(Batch, on_delete=models.CASCADE, related_name="live_classes")
     teacher = models.ForeignKey(User, on_delete=models.CASCADE, limit_choices_to={'role': User.Role.TEACHER})
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -111,7 +101,7 @@ class LiveClass(models.Model):
         return abs((now - self.scheduled_at).total_seconds()) <= 3600
 
     def __str__(self):
-        return f"{self.title} ({self.class_batch})"
+        return f"{self.title} ({self.course.name} {self.batch.name})"
 
 
 class Attendance(models.Model):
@@ -122,11 +112,12 @@ class Attendance(models.Model):
     student = models.ForeignKey(StudentProfile, on_delete=models.CASCADE, related_name="attendances")
     date = models.DateField(default=timezone.now)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.PRESENT)
-    class_batch = models.ForeignKey(ClassBatch, on_delete=models.CASCADE)
-    live_class = models.ForeignKey(LiveClass, on_delete=models.SET_NULL, null=True, blank=True, related_name="attendances")
+    course = models.ForeignKey(Course, on_delete=models.CASCADE)
+    batch = models.ForeignKey(Batch, on_delete=models.CASCADE)
+    live_class = models.ForeignKey(LiveClass, on_delete=models.CASCADE, related_name="attendances")
 
     class Meta:
-        unique_together = ('student', 'date', 'class_batch')
+        unique_together = ('student', 'live_class')
 
     def __str__(self):
         return f"{self.student} - {self.date}: {self.status}"
@@ -135,7 +126,8 @@ class Attendance(models.Model):
 class Assignment(models.Model):
     title = models.CharField(max_length=200)
     question_text = models.TextField(help_text="Single question prompt or assignment details")
-    class_batch = models.ForeignKey(ClassBatch, on_delete=models.CASCADE, related_name="assignments")
+    course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name="assignments")
+    batch = models.ForeignKey(Batch, on_delete=models.CASCADE, related_name="assignments")
     subject = models.ForeignKey(Subject, on_delete=models.CASCADE, related_name="assignments")
     teacher = models.ForeignKey(User, on_delete=models.CASCADE, limit_choices_to={'role': User.Role.TEACHER})
     total_marks = models.PositiveIntegerField(default=100)
@@ -143,7 +135,7 @@ class Assignment(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
-        return f"Assignment: {self.title} ({self.class_batch} - {self.subject.name})"
+        return f"Assignment: {self.title} ({self.course.name} {self.batch.name} - {self.subject.name})"
 
 
 class AssignmentSubmission(models.Model):
@@ -175,7 +167,8 @@ class Exam(models.Model):
 
     title = models.CharField(max_length=200)
     exam_type = models.CharField(max_length=20, choices=ExamType.choices, default=ExamType.DAILY_QUICK)
-    class_batch = models.ForeignKey(ClassBatch, on_delete=models.CASCADE, related_name="exams")
+    course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name="exams")
+    batch = models.ForeignKey(Batch, on_delete=models.CASCADE, related_name="exams")
     subject = models.ForeignKey(Subject, on_delete=models.CASCADE, related_name="exams")
     teacher = models.ForeignKey(User, on_delete=models.CASCADE, limit_choices_to={'role': User.Role.TEACHER})
     scheduled_at = models.DateTimeField(default=timezone.now)
@@ -183,7 +176,7 @@ class Exam(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
-        return f"{self.get_exam_type_display()}: {self.title} ({self.class_batch})"
+        return f"{self.get_exam_type_display()}: {self.title} ({self.course.name} {self.batch.name})"
 
 
 class ExamQuestion(models.Model):
@@ -249,62 +242,40 @@ class TeacherReview(models.Model):
         return f"Review for {self.teacher} by {self.student} ({self.rating} stars)"
 
 
-# Recorded Classes Models (Admin Only Management)
-class RecordedPlaylist(models.Model):
-    title = models.CharField(max_length=200)
-    description = models.TextField(blank=True)
-    created_at = models.DateTimeField(auto_now_add=True)
-
-    def __str__(self):
-        return self.title
-
-
 class RecordedVideo(models.Model):
-    playlist = models.ForeignKey(RecordedPlaylist, on_delete=models.CASCADE, related_name="videos")
+    course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name="recorded_videos")
+    subject = models.ForeignKey(Subject, on_delete=models.CASCADE, related_name="recorded_videos", null=True, blank=True)
     title = models.CharField(max_length=200, help_text="Class Name")
     description = models.TextField(blank=True)
-    youtube_url = models.URLField(blank=True, null=True, help_text="YouTube Video Link")
-    video_file = models.FileField(upload_to="videos/", blank=True, null=True, help_text="Optional local video file in /media/videos/")
+    youtube_url = models.URLField(help_text="YouTube Video Link")
     created_at = models.DateTimeField(auto_now_add=True)
 
     def get_youtube_embed_url(self):
         if not self.youtube_url:
             return ""
         # Match youtube video ID from various URL patterns
-        pattern = r'(?:v=|\/embed\/|\/1.1\/|\/v\/|https:\/\/youtu\.be\/|\/watch\?v=|\&v=)([^#\&\?]*)*'
         match = re.search(r'(?:v=|\/embed\/|youtu\.be\/)([a-zA-Z0-9_-]{11})', self.youtube_url)
         if match:
             return f"https://www.youtube.com/embed/{match.group(1)}"
         return self.youtube_url
 
     def __str__(self):
-        return f"{self.title} ({self.playlist.title})"
-
-
-class StudentRecordedPlaylist(models.Model):
-    student = models.ForeignKey(StudentProfile, on_delete=models.CASCADE, related_name="assigned_playlists")
-    playlist = models.ForeignKey(RecordedPlaylist, on_delete=models.CASCADE, related_name="assigned_students")
-    assigned_at = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        unique_together = ('student', 'playlist')
-
-    def __str__(self):
-        return f"{self.student} -> {self.playlist}"
+        return f"{self.title} ({self.course.name})"
 
 
 # Student Ranking Helper Function
 def get_student_ranking_metrics(student_profile):
     """
-    Calculates Ranking of a student in a class+batch combination:
+    Calculates Ranking of a student in a course+batch combination:
     Ranking Score = (overall percentage average score of that student) * (attendance percentage / 100)
     Returns: dict with 'rank', 'overall_score', 'attendance_perc', 'rank_score', 'total_students'
     """
-    if not student_profile or not student_profile.class_batch:
+    if not student_profile or not student_profile.course or not student_profile.batch:
         return {'rank': '-', 'overall_score': 0.0, 'attendance_perc': 100.0, 'rank_score': 0.0, 'total_students': 0}
 
-    cb = student_profile.class_batch
-    peers = StudentProfile.objects.filter(class_batch=cb)
+    course = student_profile.course
+    batch = student_profile.batch
+    peers = StudentProfile.objects.filter(course=course, batch=batch)
 
     scores_list = []
 
@@ -312,12 +283,16 @@ def get_student_ranking_metrics(student_profile):
         # Calculate Average Exam Score %
         exam_avg = ExamSubmission.objects.filter(
             student=peer,
+            exam__course=course,
+            exam__batch=batch,
             is_published=True
         ).aggregate(Avg('percentage'))['percentage__avg']
 
         # Calculate Average Assignment Score %
         asgn_subs = AssignmentSubmission.objects.filter(
             student=peer,
+            assignment__course=course,
+            assignment__batch=batch,
             is_published=True
         ).select_related('assignment')
         
@@ -339,10 +314,15 @@ def get_student_ranking_metrics(student_profile):
         else:
             overall_score = 0.0
 
-        # Calculate Attendance %
-        total_att = Attendance.objects.filter(student=peer).count()
-        present_att = Attendance.objects.filter(student=peer, status=Attendance.Status.PRESENT).count()
-        att_perc = (present_att / total_att * 100.0) if total_att > 0 else 100.0
+        # Calculate Attendance % based on total live classes scheduled for this course & batch
+        total_live_classes = LiveClass.objects.filter(course=course, batch=batch).count()
+        present_att = Attendance.objects.filter(
+            student=peer,
+            status=Attendance.Status.PRESENT,
+            live_class__course=course,
+            live_class__batch=batch
+        ).count()
+        att_perc = (present_att / total_live_classes * 100.0) if total_live_classes > 0 else 100.0
 
         # Formula: (Overall percentage average score) * (Attendance percentage / 100.0)
         rank_score = round(overall_score * (att_perc / 100.0), 2)

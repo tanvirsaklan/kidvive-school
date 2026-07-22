@@ -9,22 +9,11 @@
         <div class="auth-header">
             <img src="{% static 'images/logo.png' %}" alt="Kidvive Logo">
             <h3 class="fw-bold text-dark mb-1">Create Account</h3>
-            <p class="text-muted small">Register as a Student or Parent to access performance stats</p>
-        </div>
-
-        <!-- Role Toggle Buttons -->
-        <div class="d-flex bg-light p-1 rounded-3 mb-4 border">
-            <button type="button" class="btn btn-sm flex-fill fw-semibold rounded-2 py-2 btn-role-toggle active-role" id="btnStudentRole" onclick="setRole('STUDENT')">
-                <i class="fa-solid fa-user-graduate me-2"></i> Register as Student
-            </button>
-            <button type="button" class="btn btn-sm flex-fill fw-semibold rounded-2 py-2 btn-role-toggle text-muted" id="btnParentRole" onclick="setRole('PARENT')">
-                <i class="fa-solid fa-users me-2"></i> Register as Parent
-            </button>
+            <p class="text-muted small">Register as a Student to access performance stats</p>
         </div>
 
         <form id="registerForm" method="POST" action="{% url 'register' %}{% if next %}?next={{ next }}{% endif %}" onsubmit="event.preventDefault(); submitFormAjax(this);">
             {% csrf_token %}
-            <input type="hidden" name="role" id="roleInput" value="STUDENT">
 
             <div class="row g-3">
                 <div class="col-12">
@@ -38,21 +27,19 @@
                 </div>
 
                 <div class="col-md-6">
-                    <label for="phone" class="form-label fw-semibold">Phone Number</label>
-                    <input type="tel" class="form-control" id="phone" name="phone" placeholder="+1234567890">
+                    <label for="phone" class="form-label fw-semibold">Phone Number *</label>
+                    <input type="tel" class="form-control" id="phone" name="phone" placeholder="+1234567890" required>
                 </div>
 
-                <!-- Dynamic Email Field based on Role -->
-                <div class="col-12" id="parentEmailGroup">
-                    <label for="parent_email" class="form-label fw-semibold">Parent's Email <span class="text-muted font-normal">(Optional)</span></label>
-                    <input type="email" class="form-control" id="parent_email" name="parent_email" placeholder="parent@example.com">
-                    <small class="text-muted">Links your account to your parent after admin verification.</small>
-                </div>
-
-                <div class="col-12 d-none" id="childEmailGroup">
-                    <label for="child_email" class="form-label fw-semibold">Child's Email <span class="text-muted font-normal">(Optional)</span></label>
-                    <input type="email" class="form-control" id="child_email" name="child_email" placeholder="child@example.com">
-                    <small class="text-muted">Links your account to your child after admin verification.</small>
+                <!-- Course Dropdown selection -->
+                <div class="col-12">
+                    <label for="course_id" class="form-label fw-semibold">Select Course *</label>
+                    <select class="form-select" id="course_id" name="course_id" required>
+                        <option value="" disabled selected>Choose your Course...</option>
+                        {% for course in courses %}
+                            <option value="{{ course.id }}">{{ course.name }}</option>
+                        {% endfor %}
+                    </select>
                 </div>
 
                 <div class="col-md-6">
@@ -78,40 +65,4 @@
         </div>
     </div>
 </div>
-
-<style>
-    .btn-role-toggle.active-role {
-        background-color: #ffffff;
-        color: #4f46e5 !important;
-        box-shadow: 0 2px 8px rgba(0,0,0,0.08);
-    }
-</style>
-
-<script>
-    function setRole(role) {
-        document.getElementById('roleInput').value = role;
-        const btnStudent = document.getElementById('btnStudentRole');
-        const btnParent = document.getElementById('btnParentRole');
-        const parentEmailGroup = document.getElementById('parentEmailGroup');
-        const childEmailGroup = document.getElementById('childEmailGroup');
-
-        if (role === 'STUDENT') {
-            btnStudent.classList.add('active-role');
-            btnStudent.classList.remove('text-muted');
-            btnParent.classList.remove('active-role');
-            btnParent.classList.add('text-muted');
-
-            parentEmailGroup.classList.remove('d-none');
-            childEmailGroup.classList.add('d-none');
-        } else {
-            btnParent.classList.add('active-role');
-            btnParent.classList.remove('text-muted');
-            btnStudent.classList.remove('active-role');
-            btnStudent.classList.add('text-muted');
-
-            childEmailGroup.classList.remove('d-none');
-            parentEmailGroup.classList.add('d-none');
-        }
-    }
-</script>
 {% endblock %}

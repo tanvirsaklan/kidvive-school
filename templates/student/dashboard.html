@@ -10,7 +10,8 @@
         <div>
             <h2 class="fw-bold mb-1"><i class="fa-solid fa-graduation-cap text-primary me-2"></i> Student Workspace</h2>
             <p class="text-muted mb-0">
-                Class: <span class="badge bg-indigo text-dark font-normal fs-6">{{ student_profile.class_batch|default:'Unassigned' }}</span>
+                Course: <span class="badge bg-indigo text-dark font-normal fs-6">{{ student_profile.course.name|default:'Unassigned' }}</span>
+                Batch: <span class="badge bg-indigo text-dark font-normal fs-6">{{ student_profile.batch.name|default:'Unassigned' }}</span>
                 <span class="badge bg-warning text-dark fs-6 ms-2 shadow-sm" title="Rank Score = (Overall Score %) * (Attendance %)">
                     <i class="fa-solid fa-trophy text-dark me-1"></i> Rank #{{ ranking_metrics.rank }} of {{ ranking_metrics.total_students }} (Score: {{ ranking_metrics.rank_score }})
                 </span> | 
@@ -19,279 +20,153 @@
         </div>
     </div>
 
-    <!-- Quick View Cards Row -->
+    <!-- 4 Summary Cards Row -->
     <div class="row g-4 mb-4">
-        <!-- Next Live Class -->
-        <div class="col-md-4">
+        <!-- Next Live Class Card -->
+        <div class="col-md-3">
             <div class="card-custom h-100 border-start border-4 border-primary">
                 <div class="card-body-custom">
                     <div class="d-flex justify-content-between align-items-start mb-2">
-                        <span class="badge bg-primary">Next Live Class</span>
+                        <span class="badge bg-primary">Upcoming Live Class</span>
                         <i class="fa-solid fa-video text-primary fs-4"></i>
                     </div>
                     {% if next_live_class %}
-                        <h6 class="fw-bold text-dark mb-1">{{ next_live_class.title }}</h6>
+                        <h6 class="fw-bold text-dark mb-1 text-truncate" title="{{ next_live_class.title }}">{{ next_live_class.title }}</h6>
                         <p class="small text-muted mb-2"><i class="fa-regular fa-clock me-1"></i>{{ next_live_class.scheduled_at|date:"M d, h:i A" }}</p>
-                        {% if next_live_class.is_active_now %}
-                            <a href="{{ next_live_class.meeting_link }}" target="_blank" class="btn btn-sm btn-success-custom w-100 fw-bold">
-                                <i class="fa-solid fa-arrow-right-to-bracket me-1"></i> Join Meeting Now
-                            </a>
-                        {% else %}
-                            <button class="btn btn-sm btn-outline-secondary w-100" disabled>Scheduled</button>
-                        {% endif %}
+                        <a href="{% url 'student_live_classes' %}" class="btn btn-sm btn-outline-primary w-100 mt-2">Go to Live Classes</a>
                     {% else %}
-                        <p class="text-muted small mb-0 mt-2">No upcoming live classes scheduled.</p>
+                        <p class="text-muted small mb-0 mt-3">No upcoming live classes scheduled.</p>
                     {% endif %}
                 </div>
             </div>
         </div>
 
-        <!-- Next Exam -->
-        <div class="col-md-4">
-            <div class="card-custom h-100 border-start border-4 border-success">
-                <div class="card-body-custom">
-                    <div class="d-flex justify-content-between align-items-start mb-2">
-                        <span class="badge bg-success">Upcoming Exam</span>
-                        <i class="fa-solid fa-clipboard-check text-success fs-4"></i>
-                    </div>
-                    {% if next_exam %}
-                        <h6 class="fw-bold text-dark mb-1">{{ next_exam.title }}</h6>
-                        <p class="small text-muted mb-2"><i class="fa-regular fa-clock me-1"></i>{{ next_exam.scheduled_at|date:"M d, h:i A" }}</p>
-                        <a href="{% url 'take_exam' next_exam.id %}" class="btn btn-sm btn-primary-custom w-100">Attempt Exam</a>
-                    {% else %}
-                        <p class="text-muted small mb-0 mt-2">No upcoming exams scheduled.</p>
-                    {% endif %}
-                </div>
-            </div>
-        </div>
-
-        <!-- Next Assignment -->
-        <div class="col-md-4">
-            <div class="card-custom h-100 border-start border-4 border-warning">
-                <div class="card-body-custom">
-                    <div class="d-flex justify-content-between align-items-start mb-2">
-                        <span class="badge bg-warning text-dark">Pending Assignment</span>
-                        <i class="fa-solid fa-file-pen text-warning fs-4"></i>
-                    </div>
-                    {% if next_assignment %}
-                        <h6 class="fw-bold text-dark mb-1">{{ next_assignment.title }}</h6>
-                        <p class="small text-muted mb-2"><i class="fa-regular fa-clock me-1"></i>Due: {{ next_assignment.due_date|date:"M d, h:i A" }}</p>
-                        <button class="btn btn-sm btn-outline-warning text-dark w-100 fw-semibold" onclick="openSubmitAssignmentModal('{{ next_assignment.id }}', '{{ next_assignment.title|escapejs }}')">
-                            Submit Assignment
-                        </button>
-                    {% else %}
-                        <p class="text-muted small mb-0 mt-2">No pending assignments due.</p>
-                    {% endif %}
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Performance Graph Card -->
-    <div class="card-custom mb-4">
-        <div class="card-header-custom">
-            <span><i class="fa-solid fa-chart-line text-primary me-2"></i> Current Month Performance Progress</span>
-        </div>
-        <div class="card-body-custom">
-            <div style="height: 250px;">
-                <canvas id="studentPerfChart"></canvas>
-            </div>
-        </div>
-    </div>
-
-    <!-- Assigned Recorded Classes & Video Playlists Card -->
-    <div class="card-custom mb-4">
-        <div class="card-header-custom bg-light">
-            <span><i class="fa-solid fa-film text-purple me-2"></i> Assigned Recorded Video Playlists</span>
-        </div>
-        <div class="card-body-custom">
-            {% if assigned_playlists %}
-                <div class="row g-4">
-                    {% for pl in assigned_playlists %}
-                    <div class="col-lg-6">
-                        <div class="border rounded-3 p-3 bg-white h-100 shadow-sm">
-                            <h5 class="fw-bold text-dark mb-1"><i class="fa-solid fa-folder-open text-primary me-2"></i> {{ pl.title }}</h5>
-                            <p class="small text-muted mb-3">{{ pl.description|default:'No description provided.' }}</p>
-
-                            <h6 class="fw-bold mb-2 small text-uppercase tracking-wider text-muted">Videos in this playlist ({{ pl.videos.all|length }})</h6>
-                            <div class="list-group list-group-flush border-top">
-                                {% for v in pl.videos.all %}
-                                <div class="list-group-item px-0 py-2.5 d-flex justify-content-between align-items-center">
-                                    <div>
-                                        <div class="fw-semibold text-dark small mb-0">{{ v.title }}</div>
-                                        <small class="text-muted" style="font-size: 0.75rem;">{{ v.description|default:'' }}</small>
-                                    </div>
-                                    <button class="btn btn-sm btn-primary-custom" onclick="playStudentVideo('{{ v.title|escapejs }}', '{{ v.get_youtube_embed_url }}', '{{ v.video_file.url|default:'' }}', '{{ v.description|escapejs }}')">
-                                        <i class="fa-solid fa-play me-1"></i> Watch Video
-                                    </button>
-                                </div>
-                                {% empty %}
-                                <div class="text-muted small py-2">No videos in this playlist yet.</div>
-                                {% endfor %}
-                            </div>
+        <!-- Recorded Classes Card -->
+        <div class="col-md-3">
+            <div class="card-custom h-100 border-start border-4 border-purple">
+                <div class="card-body-custom d-flex flex-column justify-content-between">
+                    <div>
+                        <div class="d-flex justify-content-between align-items-start mb-2">
+                            <span class="badge bg-purple">Recorded Classes</span>
+                            <i class="fa-solid fa-film text-purple fs-4"></i>
                         </div>
+                        <h3 class="fw-bold text-dark mb-1 mt-2">{{ recorded_videos_count }}</h3>
+                        <p class="small text-muted mb-0">Total recorded course videos available</p>
                     </div>
-                    {% endfor %}
+                    <a href="{% url 'student_recorded_classes' %}" class="btn btn-sm btn-outline-purple w-100 mt-3" style="color: var(--accent-color); border-color: var(--accent-color);">View Recordings</a>
                 </div>
-            {% else %}
-                <div class="text-center text-muted py-4">No recorded video playlists assigned to your profile yet.</div>
-            {% endif %}
+            </div>
+        </div>
+
+        <!-- Assignments Card -->
+        <div class="col-md-3">
+            <div class="card-custom h-100 border-start border-4 border-warning">
+                <div class="card-body-custom d-flex flex-column justify-content-between">
+                    <div>
+                        <div class="d-flex justify-content-between align-items-start mb-2">
+                            <span class="badge bg-warning text-dark">Assignments</span>
+                            <i class="fa-solid fa-file-pen text-warning fs-4"></i>
+                        </div>
+                        <h3 class="fw-bold text-dark mb-1 mt-2">{{ assignments_count }}</h3>
+                        <p class="small text-muted mb-0">Total course assignments given</p>
+                    </div>
+                    <a href="{% url 'student_assignments' %}" class="btn btn-sm btn-outline-warning text-dark w-100 mt-3">View Assignments</a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Exams Card -->
+        <div class="col-md-3">
+            <div class="card-custom h-100 border-start border-4 border-success">
+                <div class="card-body-custom d-flex flex-column justify-content-between">
+                    <div>
+                        <div class="d-flex justify-content-between align-items-start mb-2">
+                            <span class="badge bg-success">Examinations</span>
+                            <i class="fa-solid fa-clipboard-check text-success fs-4"></i>
+                        </div>
+                        <h3 class="fw-bold text-dark mb-1 mt-2">{{ exams_count }}</h3>
+                        <p class="small text-muted mb-0">Total tests and exams scheduled</p>
+                    </div>
+                    <a href="{% url 'student_exams' %}" class="btn btn-sm btn-outline-success w-100 mt-3">View Exams</a>
+                </div>
+            </div>
         </div>
     </div>
 
-    <!-- Unified Activities Table -->
-    <div class="card-custom">
-        <div class="card-header-custom">
-            <span><i class="fa-solid fa-list-check text-primary me-2"></i> All Subjects Activities & Schedule</span>
-        </div>
-        <div class="card-body-custom p-0">
-            <div class="table-responsive">
-                <table class="table table-custom mb-0">
-                    <thead>
-                        <tr>
-                            <th>Type</th>
-                            <th>Name / Title</th>
-                            <th>Date & Time</th>
-                            <th>Status</th>
-                            <th>Actions & Details</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for item in items %}
-                        <tr>
-                            <td>
-                                <span class="badge {% if item.type == 'Live Class' %}bg-primary{% elif item.type == 'Exam' %}bg-success{% else %}bg-warning text-dark{% endif %}">
-                                    {{ item.type }}
-                                </span>
-                            </td>
-                            <td class="fw-bold">{{ item.name }}</td>
-                            <td>{{ item.datetime|date:"M d, Y h:i A" }}</td>
-                            <td>
-                                <span class="badge badge-status {% if item.status == 'EVALUATED' or item.status == 'Attended' %}badge-evaluated{% elif item.status == 'SUBMITTED' or item.status == 'Submitted' %}badge-submitted{% else %}badge-pending{% endif %}">
-                                    {{ item.status }}
-                                </span>
-                            </td>
-                            <td>
-                                {% if item.type == 'Live Class' %}
-                                    <button class="btn btn-sm btn-outline-primary rounded-pill me-1" onclick="openLiveClassDetails('{{ item.obj.title|escapejs }}', '{{ item.obj.description|escapejs }}', '{{ item.obj.scheduled_at|date:"M d, h:i A" }}', '{{ item.obj.meeting_link }}', {{ item.can_join|lower }})">
-                                        View Details
-                                    </button>
-                                {% elif item.type == 'Exam' %}
-                                    {% if item.sub and item.sub.status == 'EVALUATED' and item.sub.is_published %}
-                                        <button class="btn btn-sm btn-success-custom me-1" onclick="openExamMarksDetails('{{ item.obj.title|escapejs }}', '{{ item.sub.score }}', '{{ item.obj.total_marks }}', '{{ item.sub.percentage }}', '{{ item.sub.teacher_comments|escapejs }}')">
-                                            View Details Marks
-                                        </button>
-                                    {% else %}
-                                        <button class="btn btn-sm btn-outline-secondary me-1" disabled title="Disabled until marks are published by teacher">
-                                            View Details Marks
-                                        </button>
-                                        {% if not item.sub or item.sub.status == 'PENDING' %}
-                                            <a href="{% url 'take_exam' item.obj.id %}" class="btn btn-sm btn-primary-custom">Attempt Test</a>
-                                        {% endif %}
-                                    {% endif %}
-                                {% elif item.type == 'Assignment' %}
-                                    {% if item.sub and item.sub.status == 'EVALUATED' and item.sub.is_published %}
-                                        <button class="btn btn-sm btn-success-custom me-1" onclick="openAssignmentMarksDetails('{{ item.obj.title|escapejs }}', '{{ item.sub.obtained_marks }}', '{{ item.obj.total_marks }}', '{{ item.sub.teacher_comments|escapejs }}')">
-                                            View Details Marks
-                                        </button>
-                                    {% else %}
-                                        <button class="btn btn-sm btn-outline-secondary me-1" disabled title="Disabled until marks are published by teacher">
-                                            View Details Marks
-                                        </button>
-                                        {% if not item.sub or item.sub.status == 'PENDING' %}
-                                            <button class="btn btn-sm btn-warning text-dark fw-semibold" onclick="openSubmitAssignmentModal('{{ item.obj.id }}', '{{ item.obj.title|escapejs }}')">
-                                                Attempt / Submit
-                                            </button>
-                                        {% endif %}
-                                    {% endif %}
+    <!-- Charts and Performance Info Row -->
+    <div class="row g-4 mb-4">
+        <!-- Left Side: Performance Metrics Card & Subject Pie Chart -->
+        <div class="col-lg-5">
+            <!-- Performance list card -->
+            <div class="card-custom mb-4">
+                <div class="card-header-custom bg-light">
+                    <span><i class="fa-solid fa-square-poll-vertical text-primary me-2"></i> Performance Metrics</span>
+                </div>
+                <div class="card-body-custom">
+                    <ul class="square-bullet-list">
+                        <li>
+                            <span class="bullet bg-primary"></span>
+                            <strong>Over-all Performance:</strong> <span class="fw-semibold text-primary">{{ overall_performance }}%</span>
+                        </li>
+                        <li>
+                            <span class="bullet bg-success"></span>
+                            <strong>Attendance:</strong> <span class="fw-semibold text-success">{{ ranking_metrics.attendance_perc }}%</span>
+                        </li>
+                        <li>
+                            <span class="bullet bg-warning"></span>
+                            <strong>Total Average Score:</strong> <span class="fw-semibold text-warning">{{ ranking_metrics.overall_score }}%</span>
+                        </li>
+                        <li>
+                            <span class="bullet bg-danger"></span>
+                            <strong>Weak Subjects:</strong> 
+                            <span class="fw-semibold text-danger">
+                                {% if weak_subjects %}
+                                    {{ weak_subjects|join:", " }}
+                                {% else %}
+                                    None
                                 {% endif %}
-                            </td>
-                        </tr>
-                        {% empty %}
-                        <tr><td colspan="5" class="text-center text-muted py-4">No activities found for your class and batch.</td></tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
+                            </span>
+                        </li>
+                    </ul>
+                </div>
             </div>
-        </div>
-    </div>
-</div>
 
-<!-- Modal: Live Class Details -->
-<div class="modal fade" id="liveClassDetailsModal" tabindex="-1">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title fw-bold" id="lc_title">Live Class Details</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body">
-                <p class="text-muted mb-2"><i class="fa-regular fa-clock me-1"></i> Date & Time: <strong id="lc_time"></strong></p>
-                <div class="p-3 bg-light rounded-3 mb-3" id="lc_desc"></div>
-                <div id="lc_join_container"></div>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- Modal: Submit Assignment PDF -->
-<div class="modal fade" id="submitAssignmentModal" tabindex="-1">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title fw-bold" id="asgn_modal_title">Upload Assignment Submission</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <form id="asgnSubmitForm" method="POST" action="" enctype="multipart/form-data" onsubmit="event.preventDefault(); submitFormAjax(this);">
-                {% csrf_token %}
-                <div class="modal-body">
-                    <div class="mb-3">
-                        <label class="form-label fw-semibold">Upload PDF File (Only 1 PDF allowed) *</label>
-                        <input type="file" name="assignment_file" class="form-control" accept="application/pdf" required>
+            <!-- Subject Pie Chart Card -->
+            <div class="card-custom">
+                <div class="card-header-custom bg-light">
+                    <span><i class="fa-solid fa-chart-pie text-indigo me-2"></i> Subject Averages Breakdown</span>
+                </div>
+                <div class="card-body-custom">
+                    <div style="height: 250px; position: relative;">
+                        <canvas id="subjectPieChart"></canvas>
                     </div>
                 </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary-custom">Submit PDF</button>
-                </div>
-            </form>
+            </div>
         </div>
-    </div>
-</div>
 
-<!-- Modal: View Detailed Marks -->
-<div class="modal fade" id="viewMarksModal" tabindex="-1">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
-            <div class="modal-header bg-light">
-                <h5 class="modal-title fw-bold" id="marks_modal_title">Detailed Performance Evaluation</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body">
-                <div class="text-center p-3 mb-3 bg-primary bg-opacity-10 rounded-3">
-                    <h3 class="fw-bold text-primary mb-1" id="marks_score_display"></h3>
-                    <span class="badge bg-success fs-6" id="marks_percentage_badge"></span>
+        <!-- Right Side: Monthly Line Chart & Attendance Bar Chart -->
+        <div class="col-lg-7">
+            <!-- Performance progress line chart -->
+            <div class="card-custom mb-4">
+                <div class="card-header-custom">
+                    <span><i class="fa-solid fa-chart-line text-primary me-2"></i> Current Month Performance Progress</span>
                 </div>
-                <div class="mb-2">
-                    <label class="fw-semibold text-dark mb-1">Teacher Comments:</label>
-                    <p class="p-3 bg-light border rounded-3 mb-0" id="marks_comments_display"></p>
+                <div class="card-body-custom">
+                    <div style="height: 250px;">
+                        <canvas id="studentPerfChart"></canvas>
+                    </div>
                 </div>
             </div>
-        </div>
-    </div>
-</div>
-<!-- Modal: Student Recorded Video Player Popup -->
-<div class="modal fade" id="studentWatchVideoModal" tabindex="-1">
-    <div class="modal-dialog modal-lg modal-dialog-centered">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title fw-bold" id="st_video_title">Recorded Lecture</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" onclick="closeStudentVideoModal()"></button>
-            </div>
-            <div class="modal-body p-3">
-                <p class="text-muted small mb-3" id="st_video_desc"></p>
-                <div id="stVideoPlayerContainer" class="ratio ratio-16x9 bg-black rounded-3 overflow-hidden">
-                    <!-- Dynamic Video Player -->
+
+            <!-- Attendance Bar Chart -->
+            <div class="card-custom">
+                <div class="card-header-custom">
+                    <span><i class="fa-solid fa-calendar-check text-success me-2"></i> Attendance Chart (Last 7 Live Classes)</span>
+                </div>
+                <div class="card-body-custom">
+                    <div style="height: 250px;">
+                        <canvas id="attendanceBarChart"></canvas>
+                    </div>
                 </div>
             </div>
         </div>
@@ -301,26 +176,8 @@
 
 {% block extra_js %}
 <script>
-    function playStudentVideo(title, youtubeEmbed, videoUrl, desc) {
-        document.getElementById('st_video_title').innerText = title;
-        document.getElementById('st_video_desc').innerText = desc || '';
-
-        const container = document.getElementById('stVideoPlayerContainer');
-        if (youtubeEmbed) {
-            container.innerHTML = `<iframe src="${youtubeEmbed}" allowfullscreen style="border:none;"></iframe>`;
-        } else if (videoUrl) {
-            container.innerHTML = `<video src="${videoUrl}" controls style="width:100%; height:100%;"></video>`;
-        } else {
-            container.innerHTML = `<div class="d-flex align-items-center justify-content-center text-white">No video player source available</div>`;
-        }
-        showModalById('studentWatchVideoModal');
-    }
-
-    function closeStudentVideoModal() {
-        document.getElementById('stVideoPlayerContainer').innerHTML = '';
-    }
-
     document.addEventListener('DOMContentLoaded', function() {
+        // 1. Line Chart: Performance Progress
         const labels = {{ graph_labels|safe }};
         const data = {{ graph_data|safe }};
         if (labels.length > 0) {
@@ -328,42 +185,101 @@
         } else {
             document.getElementById('studentPerfChart').parentNode.innerHTML = '<div class="text-center text-muted py-5">No evaluated exam results yet for this month.</div>';
         }
-    });
 
-    function openLiveClassDetails(title, desc, timeStr, link, canJoin) {
-        document.getElementById('lc_title').innerText = title;
-        document.getElementById('lc_time').innerText = timeStr;
-        document.getElementById('lc_desc').innerText = desc || 'No description provided.';
-        const joinBox = document.getElementById('lc_join_container');
-        if (canJoin) {
-            joinBox.innerHTML = `<a href="${link}" target="_blank" class="btn btn-success-custom w-100 fw-bold"><i class="fa-solid fa-arrow-right-to-bracket me-1"></i> Join Meeting Now</a>`;
-        } else {
-            joinBox.innerHTML = `<button class="btn btn-secondary w-100" disabled>Meeting Link Available During Session Time</button>`;
+        // 2. Pie Chart: Subject Average Scores
+        const pieLabels = {{ pie_labels|safe }};
+        const pieData = {{ pie_data|safe }};
+        const pieCtx = document.getElementById('subjectPieChart');
+        if (pieCtx && typeof Chart !== 'undefined') {
+            if (pieLabels.length > 0) {
+                new Chart(pieCtx, {
+                    type: 'pie',
+                    data: {
+                        labels: pieLabels,
+                        datasets: [{
+                            data: pieData,
+                            backgroundColor: [
+                                '#4f46e5', '#06b6d4', '#10b981', '#f59e0b', '#8b5cf6', 
+                                '#ef4444', '#ec4899', '#3b82f6', '#14b8a6', '#f43f5e'
+                            ]
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { 
+                                position: 'right',
+                                labels: {
+                                    boxWidth: 12,
+                                    font: { size: 11 }
+                                }
+                            },
+                            tooltip: {
+                                callbacks: {
+                                    label: function(context) {
+                                        return ` ${context.label}: ${context.parsed}%`;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                });
+            } else {
+                pieCtx.parentNode.innerHTML = '<div class="text-center text-muted py-5">No subjects linked or graded yet.</div>';
+            }
         }
-        showModalById('liveClassDetailsModal');
-    }
 
-    function openSubmitAssignmentModal(asgnId, title) {
-        document.getElementById('asgn_modal_title').innerText = `Submit PDF for "${title}"`;
-        document.getElementById('asgnSubmitForm').action = `/student/assignment/${asgnId}/submit/`;
-        showModalById('submitAssignmentModal');
-    }
-
-    function openExamMarksDetails(title, score, total, perc, comments) {
-        document.getElementById('marks_modal_title').innerText = `Exam Score: ${title}`;
-        document.getElementById('marks_score_display').innerText = `${score} / ${total}`;
-        document.getElementById('marks_percentage_badge').innerText = `${perc}% Grade`;
-        document.getElementById('marks_comments_display').innerText = comments || 'No comments added by teacher.';
-        showModalById('viewMarksModal');
-    }
-
-    function openAssignmentMarksDetails(title, marks, total, comments) {
-        document.getElementById('marks_modal_title').innerText = `Assignment Score: ${title}`;
-        document.getElementById('marks_score_display').innerText = `${marks} / ${total}`;
-        const perc = Math.round((marks / total) * 100);
-        document.getElementById('marks_percentage_badge').innerText = `${perc}% Grade`;
-        document.getElementById('marks_comments_display').innerText = comments || 'No comments added by teacher.';
-        showModalById('viewMarksModal');
-    }
+        // 3. Bar Chart: Attendance for Last 7 Live Classes
+        const attLabels = {{ att_labels|safe }};
+        const attData = {{ att_data|safe }};
+        const attCtx = document.getElementById('attendanceBarChart');
+        if (attCtx && typeof Chart !== 'undefined') {
+            if (attLabels.length > 0) {
+                new Chart(attCtx, {
+                    type: 'bar',
+                    data: {
+                        labels: attLabels,
+                        datasets: [{
+                            data: attData,
+                            backgroundColor: attData.map(v => v === 1 ? '#10b981' : '#ef4444'),
+                            borderRadius: 6,
+                            barThickness: 25
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                callbacks: {
+                                    label: function(context) {
+                                        return context.parsed.y === 1 ? 'Present' : 'Absent';
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            y: {
+                                min: 0,
+                                max: 1,
+                                ticks: {
+                                    stepSize: 1,
+                                    callback: function(value) {
+                                        return value === 1 ? 'Present' : 'Absent';
+                                    }
+                                },
+                                grid: { color: '#e2e8f0' }
+                            },
+                            x: { grid: { display: false } }
+                        }
+                    }
+                });
+            } else {
+                attCtx.parentNode.innerHTML = '<div class="text-center text-muted py-5">No past live classes recorded for attendance.</div>';
+            }
+        }
+    });
 </script>
 {% endblock %}

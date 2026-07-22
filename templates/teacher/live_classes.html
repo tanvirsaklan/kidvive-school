@@ -32,7 +32,7 @@
                     <thead>
                         <tr>
                             <th>Class Title</th>
-                            <th>Class & Batch</th>
+                            <th>Course & Batch</th>
                             <th>Description</th>
                             <th>Date & Time</th>
                             <th>Meeting Link</th>
@@ -44,7 +44,7 @@
                         {% for lc in live_classes %}
                         <tr>
                             <td class="fw-bold">{{ lc.title }}</td>
-                            <td><span class="badge bg-info text-dark">{{ lc.class_batch }}</span></td>
+                            <td><span class="badge bg-info text-dark">{{ lc.course.name }} Batch {{ lc.batch.name }}</span></td>
                             <td>{{ lc.description|default:'-' }}</td>
                             <td>{{ lc.scheduled_at|date:"M d, Y - h:i A" }}</td>
                             <td>
@@ -60,7 +60,7 @@
                                 {% endif %}
                             </td>
                             <td>
-                                <a href="{% url 'teacher_attendance_sheet' %}?class_batch_id={{ lc.class_batch.id }}&live_class_id={{ lc.id }}" class="btn btn-sm btn-info text-white me-1">
+                                <a href="{% url 'teacher_attendance_sheet' %}?course_id={{ lc.course.id }}&batch_id={{ lc.batch.id }}&live_class_id={{ lc.id }}" class="btn btn-sm btn-info text-white me-1">
                                     <i class="fa-solid fa-clipboard-user me-1"></i> Attendance Sheet
                                 </a>
                                 <button class="btn btn-sm btn-outline-primary me-1" onclick="openEditTeacherLiveClassModal('{{ lc.id }}', '{{ lc.title|escapejs }}', '{{ lc.meeting_link|escapejs }}', '{{ lc.description|escapejs }}')">
@@ -90,11 +90,11 @@
                 {% csrf_token %}
                 <div class="modal-body">
                     <div class="mb-3">
-                        <label class="form-label fw-semibold">Target Class & Batch *</label>
-                        <select name="class_batch_id" class="form-select" required>
-                            <option value="">-- Choose Class & Batch --</option>
-                            {% for cb in assigned_class_batches %}
-                                <option value="{{ cb.id }}">{{ cb }}</option>
+                        <label class="form-label fw-semibold">Target Course & Batch *</label>
+                        <select name="course_batch" class="form-select" required>
+                            <option value="">-- Choose Course & Batch --</option>
+                            {% for cb in assigned_course_batches %}
+                                <option value="{{ cb.course.id }}:{{ cb.batch.id }}">{{ cb.course.name }} Batch {{ cb.batch.name }}</option>
                             {% endfor %}
                         </select>
                     </div>

@@ -1,0 +1,132 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Live Classes - Student Workspace{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-0">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="fw-bold mb-1"><i class="fa-solid fa-video text-primary me-2"></i> Live Classes</h2>
+            <p class="text-muted mb-0">Join your live video lectures and track attendance history</p>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <!-- Upcoming Live Class Card -->
+        <div class="col-lg-4 col-md-5">
+            <div class="card-custom border-start border-4 border-primary h-100">
+                <div class="card-header-custom bg-light">
+                    <span><i class="fa-solid fa-hourglass-half text-primary me-2"></i> Next Scheduled Class</span>
+                </div>
+                <div class="card-body-custom">
+                    {% if next_live_class %}
+                        <h5 class="fw-bold text-dark mb-2">{{ next_live_class.title }}</h5>
+                        <p class="text-muted mb-3"><i class="fa-regular fa-clock me-1"></i> {{ next_live_class.scheduled_at|date:"M d, Y h:i A" }}</p>
+                        <div class="p-3 bg-light rounded-3 mb-4">
+                            <span class="small fw-semibold text-muted d-block mb-1">Description:</span>
+                            <span class="small text-dark">{{ next_live_class.description|default:"No description provided." }}</span>
+                        </div>
+                        {% if next_live_class.is_active_now %}
+                            <a href="{{ next_live_class.meeting_link }}" target="_blank" class="btn btn-success-custom w-100 fw-bold py-2">
+                                <i class="fa-solid fa-arrow-right-to-bracket me-1"></i> Join Meeting Now
+                            </a>
+                        {% else %}
+                            <button class="btn btn-outline-secondary w-100 py-2" disabled>
+                                <i class="fa-regular fa-calendar me-1"></i> Waiting for Scheduled Time
+                            </button>
+                        {% endif %}
+                    {% else %}
+                        <div class="text-center py-4 text-muted">
+                            <i class="fa-solid fa-video-slash fs-3 mb-2 d-block"></i>
+                            No upcoming live classes scheduled.
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Live Classes List / Table -->
+        <div class="col-lg-8 col-md-7">
+            <div class="card-custom h-100">
+                <div class="card-header-custom bg-light">
+                    <span><i class="fa-solid fa-list-check text-primary me-2"></i> All Scheduled Classes</span>
+                </div>
+                <div class="card-body-custom p-0">
+                    <div class="table-responsive">
+                        <table class="table table-custom mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Title</th>
+                                    <th class="d-none d-md-table-cell">Teacher</th>
+                                    <th>Scheduled At</th>
+                                    <th>Status</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for lc in live_classes %}
+                                <tr>
+                                    <td class="fw-bold">{{ lc.obj.title }}</td>
+                                    <td class="d-none d-md-table-cell text-secondary">{{ lc.obj.teacher.get_full_name|default:lc.obj.teacher.username }}</td>
+                                    <td>{{ lc.obj.scheduled_at|date:"M d, Y h:i A" }}</td>
+                                    <td>
+                                        <span class="badge {% if lc.status == 'Attended' %}bg-success{% elif lc.status == 'Absent' %}bg-danger{% else %}bg-primary{% endif %}">
+                                            {{ lc.status }}
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <button class="btn btn-sm btn-outline-primary rounded-pill px-3" 
+                                                onclick="openLiveClassDetails('{{ lc.obj.title|escapejs }}', '{{ lc.obj.description|escapejs }}', '{{ lc.obj.scheduled_at|date:'M d, h:i A' }}', '{{ lc.obj.meeting_link }}', {{ lc.can_join|lower }})">
+                                            View Details
+                                        </button>
+                                    </td>
+                                </tr>
+                                {% empty %}
+                                <tr>
+                                    <td colspan="5" class="text-center text-muted py-4">No live classes scheduled for your course.</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Live Class Details -->
+<div class="modal fade" id="liveClassDetailsModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold" id="lc_title">Live Class Details</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted mb-2"><i class="fa-regular fa-clock me-1"></i> Date & Time: <strong id="lc_time"></strong></p>
+                <div class="p-3 bg-light rounded-3 mb-3" id="lc_desc"></div>
+                <div id="lc_join_container"></div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    function openLiveClassDetails(title, desc, timeStr, link, canJoin) {
+        document.getElementById('lc_title').innerText = title;
+        document.getElementById('lc_time').innerText = timeStr;
+        document.getElementById('lc_desc').innerText = desc || 'No description provided.';
+        const joinBox = document.getElementById('lc_join_container');
+        if (canJoin) {
+            joinBox.innerHTML = `<a href="${link}" target="_blank" class="btn btn-success-custom w-100 fw-bold"><i class="fa-solid fa-arrow-right-to-bracket me-1"></i> Join Meeting Now</a>`;
+        } else {
+            joinBox.innerHTML = `<button class="btn btn-secondary w-100" disabled>Meeting Link Available During Session Time</button>`;
+        }
+        showModalById('liveClassDetailsModal');
+    }
+</script>
+{% endblock %}

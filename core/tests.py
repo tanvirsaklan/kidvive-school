@@ -5,10 +5,10 @@ from django.utils import timezone
 import datetime
 
 from core.models import (
-    User, SchoolClass, Batch, ClassBatch, Subject, TeacherAssignment,
-    StudentProfile, ParentProfile, LiveClass, Assignment, AssignmentSubmission,
+    User, Course, Batch, Subject, TeacherAssignment,
+    StudentProfile, LiveClass, Assignment, AssignmentSubmission,
     Exam, ExamQuestion, ExamSubmission, ExamAnswer, TeacherReview, Attendance,
-    RecordedPlaylist, RecordedVideo, StudentRecordedPlaylist, get_student_ranking_metrics
+    RecordedVideo, get_student_ranking_metrics
 )
 
 class ComprehensiveSystemTest(TestCase):
@@ -30,18 +30,19 @@ class ComprehensiveSystemTest(TestCase):
             password='teacherpassword',
             role=User.Role.TEACHER,
             first_name='Prof',
-            last_name='Oak'
+            last_name='Oak',
+            phone='1234567890'
         )
 
         # 3. Academic setup
-        self.s_class = SchoolClass.objects.create(name='Class 10')
+        self.course = Course.objects.create(name='Physics Course')
         self.batch = Batch.objects.create(name='A')
-        self.cb = ClassBatch.objects.create(school_class=self.s_class, batch=self.batch)
         self.subject = Subject.objects.create(name='Mathematics')
 
         self.ta = TeacherAssignment.objects.create(
             teacher=self.teacher,
-            class_batch=self.cb,
+            course=self.course,
+            batch=self.batch,
             subject=self.subject
         )
 
@@ -51,9 +52,10 @@ class ComprehensiveSystemTest(TestCase):
             'role': 'STUDENT',
             'name': 'Alice Student',
             'email': 'alice@student.com',
+            'phone': '0987654321',
             'password': 'password123',
             'confirm_password': 'password123',
-            'parent_email': 'bob@parent.com'
+            'course_id': self.course.id
         })
         self.assertEqual(res_stud.status_code, 302)
         
@@ -67,14 +69,20 @@ class ComprehensiveSystemTest(TestCase):
         })
         self.assertContains(login_res, 'pending admin approval')
 
-        # Admin approves Alice
+        # Admin approves Alice with a batch
         self.client.login(username='admin_user', password='adminpassword')
         approve_res = self.client.post(reverse('admin_users'), {
             'action': 'approve',
-            'user_id': alice.id
+            'user_id': alice.id,
+            'batch_id': self.batch.id
         })
         alice.refresh_from_db()
         self.assertTrue(alice.is_approved)
+        
+        # Verify student profile gets course and batch assigned
+        sp = alice.student_profile
+        self.assertEqual(sp.course, self.course)
+        self.assertEqual(sp.batch, self.batch)
 
         print("[✓] Test 01: User registration and admin approval workflow verified.")
 
@@ -85,9 +93,10 @@ class ComprehensiveSystemTest(TestCase):
             email='bob@student.com',
             password='password123',
             role=User.Role.STUDENT,
-            is_approved=True
+            is_approved=True,
+            phone='5556667777'
         )
-        sp = StudentProfile.objects.create(user=student_user, class_batch=self.cb)
+        sp = StudentProfile.objects.create(user=student_user, course=self.course, batch=self.batch)
 
         # Student tries to access /admin -> should be redirected
         self.client.login(username='student_bob', password='password123')
@@ -107,15 +116,17 @@ class ComprehensiveSystemTest(TestCase):
             email='charlie@student.com',
             password='password123',
             role=User.Role.STUDENT,
-            is_approved=True
+            is_approved=True,
+            phone='4445556666'
         )
-        sp = StudentProfile.objects.create(user=student_user, class_batch=self.cb)
+        sp = StudentProfile.objects.create(user=student_user, course=self.course, batch=self.batch)
 
         # Create Daily Quick Test with 2 questions
         exam = Exam.objects.create(
             title='Algebra Quiz 1',
             exam_type=Exam.ExamType.DAILY_QUICK,
-            class_batch=self.cb,
+            course=self.course,
+            batch=self.batch,
             subject=self.subject,
             teacher=self.teacher,
             total_marks=20
@@ -159,15 +170,17 @@ class ComprehensiveSystemTest(TestCase):
             email='david@student.com',
             password='password123',
             role=User.Role.STUDENT,
-            is_approved=True
+            is_approved=True,
+            phone='3334445555'
         )
-        sp = StudentProfile.objects.create(user=student_user, class_batch=self.cb)
+        sp = StudentProfile.objects.create(user=student_user, course=self.course, batch=self.batch)
 
         # Monthly Recap Exam
         exam = Exam.objects.create(
             title='Monthly Math Recap',
             exam_type=Exam.ExamType.MONTHLY_RECAP,
-            class_batch=self.cb,
+            course=self.course,
+            batch=self.batch,
             subject=self.subject,
             teacher=self.teacher,
             total_marks=50
@@ -210,60 +223,46 @@ class ComprehensiveSystemTest(TestCase):
 
         print("[✓] Test 04: Monthly Recap evaluation, mark publishing, and lock protection verified.")
 
-    def test_05_parent_multi_child_overview(self):
-        # Create Parent and 2 Children
-        p_user = User.objects.create_user(username='parent_dad', email='dad@family.com', password='password123', role=User.Role.PARENT, is_approved=True)
-        parent_profile = ParentProfile.objects.create(user=p_user)
-
-        s1_user = User.objects.create_user(username='child_one', email='c1@family.com', password='password123', role=User.Role.STUDENT, is_approved=True)
-        s1 = StudentProfile.objects.create(user=s1_user, class_batch=self.cb)
-
-        s2_user = User.objects.create_user(username='child_two', email='c2@family.com', password='password123', role=User.Role.STUDENT, is_approved=True)
-        s2 = StudentProfile.objects.create(user=s2_user, class_batch=self.cb)
-
-        parent_profile.children.add(s1, s2)
-
-        # Parent views dashboard
-        self.client.login(username='parent_dad', password='password123')
-        res = self.client.get(reverse('parent_dashboard'))
-        self.assertContains(res, 'child_one')
-        self.assertContains(res, 'child_two')
-        self.assertContains(res, 'Last 7-Days Attendance')
-
-        print("[✓] Test 05: Parent multi-child view and attendance tracking verified.")
-
-    def test_06_recorded_classes_attendance_and_ranking(self):
-        # Admin creates playlist and assigns to student
-        s_user = User.objects.create_user(username='eve_student', email='eve@student.com', password='password123', role=User.Role.STUDENT, is_approved=True)
-        sp = StudentProfile.objects.create(user=s_user, class_batch=self.cb)
+    def test_05_recorded_videos_attendance_and_ranking(self):
+        # Admin creates video directly bound to a course
+        s_user = User.objects.create_user(
+            username='eve_student',
+            email='eve@student.com',
+            password='password123',
+            role=User.Role.STUDENT,
+            is_approved=True,
+            phone='2223334444'
+        )
+        sp = StudentProfile.objects.create(user=s_user, course=self.course, batch=self.batch)
 
         self.client.login(username='admin_user', password='adminpassword')
         pl_res = self.client.post(reverse('admin_recorded_classes'), {
-            'action': 'create_playlist',
-            'title': 'Physics 101',
-            'description': 'Intro to Mechanics'
+            'action': 'create_video',
+            'course_id': self.course.id,
+            'subject_id': self.subject.id,
+            'title': 'Physics Lecture 1',
+            'description': 'Intro to Mechanics',
+            'youtube_url': 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
         })
-        pl = RecordedPlaylist.objects.get(title='Physics 101')
-
-        # Admin assigns playlist to student
-        assign_res = self.client.post(reverse('admin_recorded_classes'), {
-            'action': 'assign_playlist_student',
-            'student_id': sp.id,
-            'playlist_id': pl.id
-        })
-        self.assertTrue(StudentRecordedPlaylist.objects.filter(student=sp, playlist=pl).exists())
+        
+        # Verify video creation and subject assignment
+        video = RecordedVideo.objects.filter(course=self.course, title='Physics Lecture 1').first()
+        self.assertIsNotNone(video)
+        self.assertEqual(video.subject, self.subject)
 
         # Teacher creates attendance sheet
         lc = LiveClass.objects.create(
             title='Physics Live Lab',
             meeting_link='https://meet.google.com/xyz-123',
             scheduled_at=timezone.now(),
-            class_batch=self.cb,
+            course=self.course,
+            batch=self.batch,
             teacher=self.teacher
         )
         self.client.login(username='teacher_user', password='teacherpassword')
         att_res = self.client.post(reverse('teacher_attendance_sheet'), {
-            'class_batch_id': self.cb.id,
+            'course_id': self.course.id,
+            'batch_id': self.batch.id,
             'live_class_id': lc.id,
             'date': timezone.now().strftime('%Y-%m-%d'),
             f'student_{sp.id}': 'PRESENT'
@@ -275,4 +274,101 @@ class ComprehensiveSystemTest(TestCase):
         self.assertEqual(metrics['rank'], 1)
         self.assertEqual(metrics['attendance_perc'], 100.0)
 
-        print("[✓] Test 06: Recorded Classes, Live Attendance Sheet, and Student Ranking verified.")
+        # Create a second live class for the same course and batch
+        lc2 = LiveClass.objects.create(
+            title='Physics Live Lab 2',
+            meeting_link='https://meet.google.com/xyz-456',
+            scheduled_at=timezone.now() + timezone.timedelta(days=1),
+            course=self.course,
+            batch=self.batch,
+            teacher=self.teacher
+        )
+        # Mark student absent for this second class
+        Attendance.objects.create(
+            student=sp,
+            live_class=lc2,
+            status=Attendance.Status.ABSENT,
+            course=self.course,
+            batch=self.batch,
+            date=(timezone.now() + timezone.timedelta(days=1)).date()
+        )
+
+        metrics2 = get_student_ranking_metrics(sp)
+        self.assertEqual(metrics2['attendance_perc'], 50.0)
+
+        print("[✓] Test 05: Recorded Videos, Live Attendance Sheet, and Student Ranking verified.")
+
+    def test_06_student_subpages_routing(self):
+        # Register and approve a student
+        s_user = User.objects.create_user(
+            username='subpage_student',
+            email='sub@student.com',
+            password='password123',
+            role=User.Role.STUDENT,
+            is_approved=True,
+            phone='4445556666'
+        )
+        sp = StudentProfile.objects.create(user=s_user, course=self.course, batch=self.batch)
+
+        self.client.login(username='subpage_student', password='password123')
+
+        # Test Dashboard (HTTP 200)
+        res_dash = self.client.get(reverse('student_dashboard'))
+        self.assertEqual(res_dash.status_code, 200)
+
+        # Test Live Classes Page (HTTP 200)
+        res_live = self.client.get(reverse('student_live_classes'))
+        self.assertEqual(res_live.status_code, 200)
+
+        # Test Recorded Classes Page (HTTP 200)
+        res_recorded = self.client.get(reverse('student_recorded_classes'))
+        self.assertEqual(res_recorded.status_code, 200)
+
+        # Test Assignments Page (HTTP 200)
+        res_asgn = self.client.get(reverse('student_assignments'))
+        self.assertEqual(res_asgn.status_code, 200)
+
+        # Test Exams Page (HTTP 200)
+        res_exams = self.client.get(reverse('student_exams'))
+        self.assertEqual(res_exams.status_code, 200)
+
+        print("[✓] Test 06: Student dashboard sub-page routing and rendering verified.")
+
+    def test_07_admin_edit_and_search_users(self):
+        # Log in as admin
+        self.client.login(username='admin_user', password='adminpassword')
+
+        # 1. Test Search by email
+        res_search_email = self.client.get(reverse('admin_users') + '?q=teacher@school.com')
+        self.assertEqual(res_search_email.status_code, 200)
+        self.assertContains(res_search_email, 'teacher@school.com')
+        self.assertNotContains(res_search_email, 'student@school.com')
+
+        # 2. Test Search by phone
+        res_search_phone = self.client.get(reverse('admin_users') + '?q=1234567890')
+        self.assertEqual(res_search_phone.status_code, 200)
+        self.assertContains(res_search_phone, '1234567890')
+
+        # 3. Test Edit User action
+        t_user = User.objects.get(username='teacher_user')
+        res_edit = self.client.post(reverse('admin_users'), {
+            'action': 'edit_user',
+            'user_id': t_user.id,
+            'name': 'Updated Teacher Name',
+            'username': 'teacher_user_updated',
+            'email': 'teacher_updated@school.com',
+            'phone': '9998887777',
+            'role': 'TEACHER',
+            'is_approved': 'true'
+        })
+        self.assertEqual(res_edit.status_code, 302) # Redirects back
+
+        # Verify database fields updated
+        t_user.refresh_from_db()
+        self.assertEqual(t_user.first_name, 'Updated')
+        self.assertEqual(t_user.last_name, 'Teacher Name')
+        self.assertEqual(t_user.username, 'teacher_user_updated')
+        self.assertEqual(t_user.email, 'teacher_updated@school.com')
+        self.assertEqual(t_user.phone, '9998887777')
+
+        print("[✓] Test 07: Admin edit user information and search by email/phone verified.")

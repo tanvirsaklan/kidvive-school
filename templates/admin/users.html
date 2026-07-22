@@ -8,7 +8,7 @@
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
             <h2 class="fw-bold mb-1"><i class="fa-solid fa-users text-primary me-2"></i> User & Account Management</h2>
-            <p class="text-muted mb-0">Manage teachers, parents, students, pending approvals, and parent-child links</p>
+            <p class="text-muted mb-0">Manage teachers, students, pending approvals, and course/batch assignments</p>
         </div>
 
         <button class="btn btn-primary-custom" data-bs-toggle="modal" data-bs-target="#createTeacherModal">
@@ -31,6 +31,7 @@
                             <th>Role</th>
                             <th>Email</th>
                             <th>Phone</th>
+                            <th>Selected Course</th>
                             <th>Actions</th>
                         </tr>
                     </thead>
@@ -42,12 +43,28 @@
                             <td>{{ u.email }}</td>
                             <td>{{ u.phone|default:'-' }}</td>
                             <td>
-                                <form method="POST" action="{% url 'admin_users' %}" class="d-inline" onsubmit="event.preventDefault(); submitFormAjax(this);">
+                                {% if u.role == 'STUDENT' %}
+                                    <span class="badge bg-info text-dark">{{ u.student_profile.course.name }}</span>
+                                {% else %}
+                                    -
+                                {% endif %}
+                            </td>
+                            <td>
+                                <form method="POST" action="{% url 'admin_users' %}" class="d-inline-flex align-items-center" onsubmit="event.preventDefault(); submitFormAjax(this);">
                                     {% csrf_token %}
                                     <input type="hidden" name="action" value="approve">
                                     <input type="hidden" name="user_id" value="{{ u.id }}">
+                                    {% if u.role == 'STUDENT' %}
+                                        <select name="batch_id" class="form-select form-select-sm me-2" style="width: auto; min-width: 140px;" required>
+                                            <option value="" disabled selected>Assign Batch *</option>
+                                            {% for b in batches %}
+                                                <option value="{{ b.id }}">Batch {{ b.name }}</option>
+                                            {% endfor %}
+                                        </select>
+                                    {% endif %}
                                     <button type="submit" class="btn btn-success btn-sm me-1"><i class="fa-solid fa-check me-1"></i> Approve</button>
                                 </form>
+                                <button class="btn btn-outline-primary btn-sm me-1" onclick="openEditUserModal('{{ u.id }}', '{{ u.get_full_name|escapejs }}', '{{ u.username|escapejs }}', '{{ u.email|escapejs }}', '{{ u.phone|default:''|escapejs }}', '{{ u.role|escapejs }}', '{{ u.is_approved|yesno:'true,false' }}')"><i class="fa-solid fa-pen-to-square"></i></button>
                                 <form method="POST" action="{% url 'admin_users' %}" class="d-inline" onsubmit="event.preventDefault(); if(confirm('Delete user?')) submitFormAjax(this);">
                                     {% csrf_token %}
                                     <input type="hidden" name="action" value="delete_user">
@@ -63,6 +80,21 @@
         </div>
     </div>
     {% endif %}
+    <!-- Search Bar -->
+    <div class="card-custom p-3 mb-4">
+        <form method="GET" action="{% url 'admin_users' %}" class="row g-2 align-items-center">
+            <div class="col-md-9 position-relative">
+                <i class="fa-solid fa-magnifying-glass text-muted position-absolute top-50 translate-middle-y ms-3"></i>
+                <input type="text" name="q" value="{{ request.GET.q|default:'' }}" class="form-control ps-5" placeholder="Search user by email or phone number...">
+            </div>
+            <div class="col-md-3 d-flex gap-2">
+                <button type="submit" class="btn btn-primary-custom w-100"><i class="fa-solid fa-search me-1"></i> Search</button>
+                {% if request.GET.q %}
+                    <a href="{% url 'admin_users' %}" class="btn btn-outline-secondary w-100"><i class="fa-solid fa-xmark me-1"></i> Clear</a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
 
     <!-- Tabs for User Roles -->
     <ul class="nav nav-pills mb-3" id="userTabs" role="tablist">
@@ -74,11 +106,6 @@
         <li class="nav-item" role="presentation">
             <button class="nav-link fw-semibold" id="students-tab" data-bs-toggle="tab" data-bs-target="#students-panel" type="button">
                 <i class="fa-solid fa-user-graduate me-1"></i> Students ({{ students|length }})
-            </button>
-        </li>
-        <li class="nav-item" role="presentation">
-            <button class="nav-link fw-semibold" id="parents-tab" data-bs-toggle="tab" data-bs-target="#parents-panel" type="button">
-                <i class="fa-solid fa-users me-1"></i> Parents ({{ parents|length }})
             </button>
         </li>
     </ul>
@@ -105,7 +132,7 @@
                             <td>{{ t.phone|default:'-' }}</td>
                             <td><span class="badge bg-success">Active</span></td>
                             <td>
-                                <button class="btn btn-outline-primary btn-sm me-1" onclick="openEditUserModal('{{ t.id }}', '{{ t.get_full_name|escapejs }}', '{{ t.phone|default:''|escapejs }}')"><i class="fa-solid fa-pen-to-square"></i> Edit</button>
+                                <button class="btn btn-outline-primary btn-sm me-1" onclick="openEditUserModal('{{ t.id }}', '{{ t.get_full_name|escapejs }}', '{{ t.username|escapejs }}', '{{ t.email|escapejs }}', '{{ t.phone|default:''|escapejs }}', '{{ t.role|escapejs }}', '{{ t.is_approved|yesno:'true,false' }}')"><i class="fa-solid fa-pen-to-square"></i> Edit</button>
                                 <form method="POST" action="{% url 'admin_users' %}" class="d-inline" onsubmit="event.preventDefault(); if(confirm('Delete teacher?')) submitFormAjax(this);">
                                     {% csrf_token %}
                                     <input type="hidden" name="action" value="delete_user">
@@ -129,9 +156,10 @@
                     <thead>
                         <tr>
                             <th>Student Name</th>
-                            <th>Class & Batch</th>
+                            <th>Course</th>
+                            <th>Batch</th>
                             <th>Email</th>
-                            <th>Parent Email (Registered)</th>
+                            <th>Phone</th>
                             <th>Actions</th>
                         </tr>
                     </thead>
@@ -140,17 +168,27 @@
                         <tr>
                             <td class="fw-bold">{{ s.user.get_full_name|default:s.user.username }}</td>
                             <td>
-                                {% if s.class_batch %}
-                                    <span class="badge bg-info text-dark">{{ s.class_batch }}</span>
+                                {% if s.course %}
+                                    <span class="badge bg-info text-dark">{{ s.course.name }}</span>
+                                {% else %}
+                                    <span class="badge bg-secondary">Unassigned</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if s.batch %}
+                                    <span class="badge bg-purple text-white">Batch {{ s.batch.name }}</span>
                                 {% else %}
                                     <span class="badge bg-secondary">Unassigned</span>
                                 {% endif %}
                             </td>
                             <td>{{ s.user.email }}</td>
-                            <td>{{ s.parent_email_input|default:'-' }}</td>
+                            <td>{{ s.user.phone|default:'-' }}</td>
                             <td>
-                                <button class="btn btn-outline-primary btn-sm me-1" onclick="openAssignClassModal('{{ s.id }}', '{{ s.class_batch.id|default:'' }}')">
-                                    <i class="fa-solid fa-pen-to-square me-1"></i> Assign Class
+                                <button class="btn btn-outline-primary btn-sm me-1" onclick="openEditUserModal('{{ s.user.id }}', '{{ s.user.get_full_name|escapejs }}', '{{ s.user.username|escapejs }}', '{{ s.user.email|escapejs }}', '{{ s.user.phone|default:''|escapejs }}', '{{ s.user.role|escapejs }}', '{{ s.user.is_approved|yesno:'true,false' }}')">
+                                    <i class="fa-solid fa-pen-to-square"></i> Edit Info
+                                </button>
+                                <button class="btn btn-outline-primary btn-sm me-1" onclick="openAssignClassModal('{{ s.id }}', '{{ s.course.id|default:'' }}', '{{ s.batch.id|default:'' }}')">
+                                    <i class="fa-solid fa-pen-to-square me-1"></i> Edit Academics
                                 </button>
                                 <form method="POST" action="{% url 'admin_users' %}" class="d-inline" onsubmit="event.preventDefault(); if(confirm('Delete student?')) submitFormAjax(this);">
                                     {% csrf_token %}
@@ -161,53 +199,7 @@
                             </td>
                         </tr>
                         {% empty %}
-                        <tr><td colspan="5" class="text-center text-muted py-4">No students registered yet.</td></tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        </div>
-
-        <!-- Parents Table -->
-        <div class="tab-pane fade" id="parents-panel">
-            <div class="table-responsive">
-                <table class="table table-custom mb-0">
-                    <thead>
-                        <tr>
-                            <th>Parent Name</th>
-                            <th>Email</th>
-                            <th>Linked Children</th>
-                            <th>Child Email (Registered)</th>
-                            <th>Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for p in parents %}
-                        <tr>
-                            <td class="fw-bold">{{ p.user.get_full_name|default:p.user.username }}</td>
-                            <td>{{ p.user.email }}</td>
-                            <td>
-                                {% for child in p.children.all %}
-                                    <span class="badge bg-primary me-1">{{ child.user.get_full_name|default:child.user.username }}</span>
-                                {% empty %}
-                                    <span class="badge bg-secondary">None</span>
-                                {% endfor %}
-                            </td>
-                            <td>{{ p.child_email_input|default:'-' }}</td>
-                            <td>
-                                <button class="btn btn-outline-success btn-sm me-1" onclick="openLinkChildModal('{{ p.id }}')">
-                                    <i class="fa-solid fa-link me-1"></i> Link Child
-                                </button>
-                                <form method="POST" action="{% url 'admin_users' %}" class="d-inline" onsubmit="event.preventDefault(); if(confirm('Delete parent?')) submitFormAjax(this);">
-                                    {% csrf_token %}
-                                    <input type="hidden" name="action" value="delete_user">
-                                    <input type="hidden" name="user_id" value="{{ p.user.id }}">
-                                    <button type="submit" class="btn btn-outline-danger btn-sm"><i class="fa-solid fa-trash"></i></button>
-                                </form>
-                            </td>
-                        </tr>
-                        {% empty %}
-                        <tr><td colspan="5" class="text-center text-muted py-4">No parents registered yet.</td></tr>
+                        <tr><td colspan="6" class="text-center text-muted py-4">No students registered yet.</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>
@@ -237,8 +229,8 @@
                         <input type="email" name="email" class="form-control" placeholder="teacher@school.com" required>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label fw-semibold">Phone Number</label>
-                        <input type="text" name="phone" class="form-control" placeholder="+1234567890">
+                        <label class="form-label fw-semibold">Phone Number *</label>
+                        <input type="text" name="phone" class="form-control" placeholder="+1234567890" required>
                     </div>
                     <div class="mb-3">
                         <label class="form-label fw-semibold">Password *</label>
@@ -272,8 +264,31 @@
                         <input type="text" name="name" id="edit_user_name" class="form-control" required>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label fw-semibold">Phone Number</label>
-                        <input type="text" name="phone" id="edit_user_phone" class="form-control">
+                        <label class="form-label fw-semibold">Username *</label>
+                        <input type="text" name="username" id="edit_user_username" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Email Address *</label>
+                        <input type="email" name="email" id="edit_user_email" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Phone Number *</label>
+                        <input type="text" name="phone" id="edit_user_phone" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">User Role *</label>
+                        <select name="role" id="edit_user_role" class="form-select" required>
+                            <option value="ADMIN">Admin</option>
+                            <option value="TEACHER">Teacher</option>
+                            <option value="STUDENT">Student</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Approval Status *</label>
+                        <select name="is_approved" id="edit_user_is_approved" class="form-select" required>
+                            <option value="true">Approved</option>
+                            <option value="false">Pending Approval</option>
+                        </select>
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -285,12 +300,12 @@
     </div>
 </div>
 
-<!-- Modal: Assign Student Class -->
+<!-- Modal: Assign Student Course/Batch -->
 <div class="modal fade" id="assignClassModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title fw-bold">Assign Student to Class & Batch</h5>
+                <h5 class="modal-title fw-bold">Assign Student Course & Batch</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <form method="POST" action="{% url 'admin_users' %}" onsubmit="event.preventDefault(); submitFormAjax(this);">
@@ -299,11 +314,20 @@
                 <input type="hidden" name="student_id" id="assign_student_id">
                 <div class="modal-body">
                     <div class="mb-3">
-                        <label class="form-label fw-semibold">Select Class & Batch</label>
-                        <select name="class_batch_id" id="assign_class_batch_id" class="form-select">
+                        <label class="form-label fw-semibold">Select Course</label>
+                        <select name="course_id" id="assign_course_id" class="form-select">
                             <option value="">-- Unassigned --</option>
-                            {% for cb in class_batches %}
-                                <option value="{{ cb.id }}">{{ cb }}</option>
+                            {% for c in courses %}
+                                <option value="{{ c.id }}">{{ c.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Select Batch</label>
+                        <select name="batch_id" id="assign_batch_id" class="form-select">
+                            <option value="">-- Unassigned --</option>
+                            {% for b in batches %}
+                                <option value="{{ b.id }}">Batch {{ b.name }}</option>
                             {% endfor %}
                         </select>
                     </div>
@@ -316,58 +340,26 @@
         </div>
     </div>
 </div>
-
-<!-- Modal: Link Parent to Child -->
-<div class="modal fade" id="linkChildModal" tabindex="-1">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title fw-bold">Link Student to Parent Account</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <form method="POST" action="{% url 'admin_users' %}" onsubmit="event.preventDefault(); submitFormAjax(this);">
-                {% csrf_token %}
-                <input type="hidden" name="action" value="link_parent_child">
-                <input type="hidden" name="parent_id" id="link_parent_id">
-                <div class="modal-body">
-                    <div class="mb-3">
-                        <label class="form-label fw-semibold">Select Student</label>
-                        <select name="student_id" class="form-select" required>
-                            <option value="">-- Choose Student --</option>
-                            {% for s in students %}
-                                <option value="{{ s.id }}">{{ s.user.get_full_name|default:s.user.username }} ({{ s.user.email }})</option>
-                            {% endfor %}
-                        </select>
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-success-custom">Link Account</button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
 {% endblock %}
 
 {% block extra_js %}
 <script>
-    function openEditUserModal(userId, name, phone) {
+    function openEditUserModal(userId, name, username, email, phone, role, isApproved) {
         document.getElementById('edit_user_id').value = userId;
         document.getElementById('edit_user_name').value = name;
+        document.getElementById('edit_user_username').value = username;
+        document.getElementById('edit_user_email').value = email;
         document.getElementById('edit_user_phone').value = phone;
+        document.getElementById('edit_user_role').value = role;
+        document.getElementById('edit_user_is_approved').value = isApproved;
         showModalById('editUserModal');
     }
 
-    function openAssignClassModal(studentId, currentCbId) {
+    function openAssignClassModal(studentId, currentCourseId, currentBatchId) {
         document.getElementById('assign_student_id').value = studentId;
-        document.getElementById('assign_class_batch_id').value = currentCbId;
+        document.getElementById('assign_course_id').value = currentCourseId;
+        document.getElementById('assign_batch_id').value = currentBatchId;
         showModalById('assignClassModal');
-    }
-
-    function openLinkChildModal(parentId) {
-        document.getElementById('link_parent_id').value = parentId;
-        showModalById('linkChildModal');
     }
 </script>
 {% endblock %}

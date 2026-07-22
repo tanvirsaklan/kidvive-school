@@ -8,17 +8,17 @@
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
             <h2 class="fw-bold mb-1"><i class="fa-solid fa-graduation-cap text-primary me-2"></i> Academic Configuration</h2>
-            <p class="text-muted mb-0">Manage classes, batches, subjects, and teacher subject assignments</p>
+            <p class="text-muted mb-0">Manage courses, batches, subjects, and teacher subject assignments</p>
         </div>
     </div>
 
     <div class="row g-4">
-        <!-- School Classes & Batches -->
+        <!-- Courses & Batches -->
         <div class="col-lg-6">
             <div class="card-custom mb-4">
                 <div class="card-header-custom">
-                    <span><i class="fa-solid fa-school me-2 text-primary"></i> School Classes</span>
-                    <button class="btn btn-sm btn-primary-custom" data-bs-toggle="modal" data-bs-target="#addClassModal"><i class="fa-solid fa-plus"></i> Add Class</button>
+                    <span><i class="fa-solid fa-school me-2 text-primary"></i> Courses</span>
+                    <button class="btn btn-sm btn-primary-custom" data-bs-toggle="modal" data-bs-target="#addClassModal"><i class="fa-solid fa-plus"></i> Add Course</button>
                 </div>
                 <div class="card-body-custom p-0">
                     <ul class="list-group list-group-flush">
@@ -26,9 +26,9 @@
                         <li class="list-group-item d-flex justify-content-between align-items-center py-3">
                             <span class="fw-semibold">{{ c.name }}</span>
                             <div>
-                                <button class="btn btn-outline-info btn-sm me-1" onclick="openViewClassModal('{{ c.name|escapejs }}', '{{ c.batches.all|length }} Batches')"><i class="fa-solid fa-eye"></i> View</button>
+                                <button class="btn btn-outline-info btn-sm me-1" onclick="openViewClassModal('{{ c.name|escapejs }}', 'Course Details')"><i class="fa-solid fa-eye"></i> View</button>
                                 <button class="btn btn-outline-primary btn-sm me-1" onclick="openEditClassModal('{{ c.id }}', '{{ c.name|escapejs }}')"><i class="fa-solid fa-pen-to-square"></i> Edit</button>
-                                <form method="POST" action="{% url 'admin_academics' %}" class="d-inline" onsubmit="event.preventDefault(); if(confirm('Delete class?')) submitFormAjax(this);">
+                                <form method="POST" action="{% url 'admin_academics' %}" class="d-inline" onsubmit="event.preventDefault(); if(confirm('Delete course?')) submitFormAjax(this);">
                                     {% csrf_token %}
                                     <input type="hidden" name="action" value="delete_class">
                                     <input type="hidden" name="id" value="{{ c.id }}">
@@ -37,7 +37,7 @@
                             </div>
                         </li>
                         {% empty %}
-                        <li class="list-group-item text-muted text-center py-3">No classes created yet.</li>
+                        <li class="list-group-item text-muted text-center py-3">No courses created yet.</li>
                         {% endfor %}
                     </ul>
                 </div>
@@ -72,35 +72,8 @@
             </div>
         </div>
 
-        <!-- Class + Batch Combinations & Subjects -->
+        <!-- Subjects -->
         <div class="col-lg-6">
-            <div class="card-custom mb-4">
-                <div class="card-header-custom">
-                    <span><i class="fa-solid fa-cubes me-2 text-purple"></i> Class & Batch Combinations</span>
-                    <button class="btn btn-sm btn-primary-custom" data-bs-toggle="modal" data-bs-target="#addClassBatchModal"><i class="fa-solid fa-plus"></i> Combine Class & Batch</button>
-                </div>
-                <div class="card-body-custom p-0">
-                    <ul class="list-group list-group-flush">
-                        {% for cb in class_batches %}
-                        <li class="list-group-item d-flex justify-content-between align-items-center py-3">
-                            <span class="badge bg-indigo fs-6 px-3 py-2 text-dark border">{{ cb }}</span>
-                            <div>
-                                <button class="btn btn-outline-info btn-sm me-1" onclick="openViewClassModal('{{ cb|escapejs }}', 'Assigned Students: {{ cb.students.all|length }}')"><i class="fa-solid fa-eye"></i> View</button>
-                                <form method="POST" action="{% url 'admin_academics' %}" class="d-inline" onsubmit="event.preventDefault(); if(confirm('Delete class batch combination?')) submitFormAjax(this);">
-                                    {% csrf_token %}
-                                    <input type="hidden" name="action" value="delete_class_batch">
-                                    <input type="hidden" name="id" value="{{ cb.id }}">
-                                    <button type="submit" class="btn btn-outline-danger btn-sm"><i class="fa-solid fa-trash"></i></button>
-                                </form>
-                            </div>
-                        </li>
-                        {% empty %}
-                        <li class="list-group-item text-muted text-center py-3">No class-batch combinations set up yet.</li>
-                        {% endfor %}
-                    </ul>
-                </div>
-            </div>
-
             <div class="card-custom">
                 <div class="card-header-custom">
                     <span><i class="fa-solid fa-book me-2 text-success"></i> Subjects</span>
@@ -143,7 +116,8 @@
                             <thead>
                                 <tr>
                                     <th>Teacher</th>
-                                    <th>Class & Batch</th>
+                                    <th>Course</th>
+                                    <th>Batch</th>
                                     <th>Subject</th>
                                     <th>Actions</th>
                                 </tr>
@@ -152,10 +126,11 @@
                                 {% for ta in teacher_assignments %}
                                 <tr>
                                     <td class="fw-bold">{{ ta.teacher.get_full_name|default:ta.teacher.username }}</td>
-                                    <td><span class="badge bg-info text-dark">{{ ta.class_batch }}</span></td>
+                                    <td><span class="badge bg-info text-dark">{{ ta.course.name }}</span></td>
+                                    <td><span class="badge bg-purple text-white">Batch {{ ta.batch.name }}</span></td>
                                     <td><span class="badge bg-secondary">{{ ta.subject.name }}</span></td>
                                     <td>
-                                        <button class="btn btn-outline-info btn-sm me-1" onclick="openViewClassModal('Assignment Detail', '{{ ta.teacher.get_full_name|default:ta.teacher.username|escapejs }} teaches {{ ta.subject.name|escapejs }} in {{ ta.class_batch|escapejs }}')"><i class="fa-solid fa-eye"></i> View</button>
+                                        <button class="btn btn-outline-info btn-sm me-1" onclick="openViewClassModal('Assignment Detail', '{{ ta.teacher.get_full_name|default:ta.teacher.username|escapejs }} teaches {{ ta.subject.name|escapejs }} in {{ ta.course.name }} Batch {{ ta.batch.name }}')"><i class="fa-solid fa-eye"></i> View</button>
                                         <form method="POST" action="{% url 'admin_academics' %}" class="d-inline" onsubmit="event.preventDefault(); if(confirm('Delete teacher assignment?')) submitFormAjax(this);">
                                             {% csrf_token %}
                                             <input type="hidden" name="action" value="delete_assignment">
@@ -165,7 +140,7 @@
                                     </td>
                                 </tr>
                                 {% empty %}
-                                <tr><td colspan="4" class="text-center text-muted py-4">No teacher assignments added yet.</td></tr>
+                                <tr><td colspan="5" class="text-center text-muted py-4">No teacher assignments added yet.</td></tr>
                                 {% endfor %}
                             </tbody>
                         </table>
@@ -180,12 +155,12 @@
 <div class="modal fade" id="addClassModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
-            <div class="modal-header"><h5 class="modal-title fw-bold">Add School Class</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-header"><h5 class="modal-title fw-bold">Add Course</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
             <form method="POST" action="{% url 'admin_academics' %}" onsubmit="event.preventDefault(); submitFormAjax(this);">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="create_class">
-                <div class="modal-body"><input type="text" name="name" class="form-control" placeholder="e.g. Class 9, Class 10" required></div>
-                <div class="modal-footer"><button type="submit" class="btn btn-primary-custom">Create Class</button></div>
+                <div class="modal-body"><input type="text" name="name" class="form-control" placeholder="e.g. Course 9, Course 10" required></div>
+                <div class="modal-footer"><button type="submit" class="btn btn-primary-custom">Create Course</button></div>
             </form>
         </div>
     </div>
@@ -194,7 +169,7 @@
 <div class="modal fade" id="editClassModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
-            <div class="modal-header"><h5 class="modal-title fw-bold">Edit Class</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-header"><h5 class="modal-title fw-bold">Edit Course</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
             <form method="POST" action="{% url 'admin_academics' %}" onsubmit="event.preventDefault(); submitFormAjax(this);">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="edit_class">
@@ -235,40 +210,6 @@
     </div>
 </div>
 
-<!-- ADDED: Class + Batch Combination Modal -->
-<div class="modal fade" id="addClassBatchModal" tabindex="-1">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
-            <div class="modal-header"><h5 class="modal-title fw-bold">Combine Class & Batch</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
-            <form method="POST" action="{% url 'admin_academics' %}" onsubmit="event.preventDefault(); submitFormAjax(this);">
-                {% csrf_token %}
-                <input type="hidden" name="action" value="create_class_batch">
-                <div class="modal-body">
-                    <div class="mb-3">
-                        <label class="form-label">Select Class</label>
-                        <select name="class_id" class="form-select" required>
-                            <option value="" selected disabled>Choose Class...</option>
-                            {% for c in classes %}
-                            <option value="{{ c.id }}">{{ c.name }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label">Select Batch</label>
-                        <select name="batch_id" class="form-select" required>
-                            <option value="" selected disabled>Choose Batch...</option>
-                            {% for b in batches %}
-                            <option value="{{ b.id }}">{{ b.name }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
-                </div>
-                <div class="modal-footer"><button type="submit" class="btn btn-primary-custom">Combine</button></div>
-            </form>
-        </div>
-    </div>
-</div>
-
 <div class="modal fade" id="addSubjectModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
@@ -298,7 +239,7 @@
     </div>
 </div>
 
-<!-- ADDED: Assign Teacher Modal -->
+<!-- Assign Teacher Modal -->
 <div class="modal fade" id="assignTeacherModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
@@ -308,7 +249,7 @@
                 <input type="hidden" name="action" value="assign_teacher">
                 <div class="modal-body">
                     <div class="mb-3">
-                        <label class="form-label">Teacher</label>
+                        <label class="form-label fw-semibold">Teacher</label>
                         <select name="teacher_id" class="form-select" required>
                             <option value="" selected disabled>Select Teacher...</option>
                             {% for t in teachers %}
@@ -317,16 +258,25 @@
                         </select>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label">Class & Batch</label>
-                        <select name="class_batch_id" class="form-select" required>
-                            <option value="" selected disabled>Select Class & Batch...</option>
-                            {% for cb in class_batches %}
-                            <option value="{{ cb.id }}">{{ cb }}</option>
+                        <label class="form-label fw-semibold">Course</label>
+                        <select name="course_id" class="form-select" required>
+                            <option value="" selected disabled>Select Course...</option>
+                            {% for c in classes %}
+                            <option value="{{ c.id }}">{{ c.name }}</option>
                             {% endfor %}
                         </select>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label">Subject</label>
+                        <label class="form-label fw-semibold">Batch</label>
+                        <select name="batch_id" class="form-select" required>
+                            <option value="" selected disabled>Select Batch...</option>
+                            {% for b in batches %}
+                            <option value="{{ b.id }}">Batch {{ b.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Subject</label>
                         <select name="subject_id" class="form-select" required>
                             <option value="" selected disabled>Select Subject...</option>
                             {% for s in subjects %}

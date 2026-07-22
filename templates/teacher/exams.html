@@ -29,7 +29,7 @@
                             <th>Exam Title</th>
                             <th>Exam Type</th>
                             <th>Subject</th>
-                            <th>Class & Batch</th>
+                            <th>Course & Batch</th>
                             <th>Scheduled Date</th>
                             <th>Total Marks</th>
                             <th>Actions</th>
@@ -45,7 +45,7 @@
                                 </span>
                             </td>
                             <td><span class="badge bg-secondary">{{ e.subject.name }}</span></td>
-                            <td><span class="badge bg-info text-dark">{{ e.class_batch }}</span></td>
+                            <td><span class="badge bg-info text-dark">{{ e.course.name }} Batch {{ e.batch.name }}</span></td>
                             <td>{{ e.scheduled_at|date:"M d, Y h:i A" }}</td>
                             <td><strong>{{ e.total_marks }}</strong></td>
                             <td>
@@ -89,11 +89,11 @@
                             </select>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label fw-semibold">Class, Batch & Subject *</label>
+                            <label class="form-label fw-semibold">Course, Batch & Subject *</label>
                             <select name="assignment_pair" class="form-select" required>
-                                <option value="">-- Choose Class Batch & Subject --</option>
+                                <option value="">-- Choose Course Batch & Subject --</option>
                                 {% for ta in teacher_assignments %}
-                                    <option value="{{ ta.class_batch.id }}:{{ ta.subject.id }}">{{ ta.class_batch }} - {{ ta.subject.name }}</option>
+                                    <option value="{{ ta.course.id }}:{{ ta.batch.id }}:{{ ta.subject.id }}">{{ ta.course.name }} Batch {{ ta.batch.name }} - {{ ta.subject.name }}</option>
                                 {% endfor %}
                             </select>
                         </div>
@@ -127,6 +127,7 @@
         </div>
     </div>
 </div>
+
 <!-- Modal: Edit Teacher Exam -->
 <div class="modal fade" id="editTeacherExamModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
@@ -163,7 +164,6 @@
         </div>
     </div>
 </div>
-
 {% endblock %}
 
 {% block extra_js %}
@@ -174,7 +174,7 @@
         document.getElementById('edit_t_exam_marks').value = marks;
         showModalById('editTeacherExamModal');
     }
-</script>
+
     let questionCounter = 0;
 
     function addQuestionCard() {

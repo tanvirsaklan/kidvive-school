@@ -3,12 +3,12 @@ from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.http import JsonResponse
 from django.utils import timezone
-from django.db.models import Avg
+from django.db.models import Avg, Q
 
 from core.models import (
     User, StudentProfile, LiveClass, Assignment, AssignmentSubmission,
     Exam, ExamQuestion, ExamSubmission, ExamAnswer, TeacherReview, Attendance,
-    RecordedPlaylist, RecordedVideo, StudentRecordedPlaylist, get_student_ranking_metrics
+    RecordedVideo, Subject, get_student_ranking_metrics
 )
 
 def student_required(view_func):
@@ -26,104 +26,278 @@ def is_ajax(request):
 @student_required
 def student_dashboard(request):
     student_profile = get_object_or_404(StudentProfile, user=request.user)
-    cb = student_profile.class_batch
+    course = student_profile.course
+    batch = student_profile.batch
 
     now = timezone.now()
     current_year, current_month = now.year, now.month
 
-    # Quick view widgets
-    next_live_class = LiveClass.objects.filter(class_batch=cb, scheduled_at__gte=now).order_by('scheduled_at').first() if cb else None
-    next_exam = Exam.objects.filter(class_batch=cb, scheduled_at__gte=now).order_by('scheduled_at').first() if cb else None
-    next_assignment = Assignment.objects.filter(class_batch=cb, due_date__gte=now).order_by('due_date').first() if cb else None
+    # Summary cards count & details
+    upcoming_live_class = LiveClass.objects.filter(course=course, batch=batch, scheduled_at__gte=now).order_by('scheduled_at').first() if (course and batch) else None
+    
+    recorded_videos_count = RecordedVideo.objects.filter(course=course).count() if course else 0
+    assignments_count = Assignment.objects.filter(course=course, batch=batch).count() if (course and batch) else 0
+    exams_count = Exam.objects.filter(course=course, batch=batch).count() if (course and batch) else 0
 
-    # Performance Graph Data (Current Month)
+    # Overall performance and Ranking
+    ranking_metrics = get_student_ranking_metrics(student_profile)
+    attendance_perc = ranking_metrics.get('attendance_perc', 100.0)
+    total_average_score = ranking_metrics.get('overall_score', 0.0)
+    
+    # Over-all Performance: multiplying attendance percentage with total average score percentage divided by 2
+    overall_performance = round((attendance_perc * total_average_score) / 200.0, 1)
+
+    # Calculate Subject Averages and Weak Subjects
+    subject_averages = {}
+    weak_subjects = []
+    if course:
+        subjects_in_course = Subject.objects.filter(
+            Q(teacher_assignments__course=course) |
+            Q(assignments__course=course) |
+            Q(exams__course=course)
+        ).distinct()
+
+        for subj in subjects_in_course:
+            # Exams average
+            exam_avg = ExamSubmission.objects.filter(
+                student=student_profile,
+                exam__subject=subj,
+                is_published=True
+            ).aggregate(Avg('percentage'))['percentage__avg']
+
+            # Assignments average
+            asgn_subs = AssignmentSubmission.objects.filter(
+                student=student_profile,
+                assignment__subject=subj,
+                is_published=True
+            )
+            asgn_perc_sum = 0.0
+            asgn_count = 0
+            for sub in asgn_subs:
+                if sub.assignment.total_marks > 0 and sub.obtained_marks is not None:
+                    asgn_perc_sum += (sub.obtained_marks / sub.assignment.total_marks) * 100.0
+                    asgn_count += 1
+            asgn_avg = (asgn_perc_sum / asgn_count) if asgn_count > 0 else None
+
+            # Combine averages
+            subj_avg = None
+            if exam_avg is not None and asgn_avg is not None:
+                subj_avg = (float(exam_avg) + asgn_avg) / 2.0
+            elif exam_avg is not None:
+                subj_avg = float(exam_avg)
+            elif asgn_avg is not None:
+                subj_avg = asgn_avg
+
+            if subj_avg is not None:
+                subject_averages[subj.name] = round(subj_avg, 1)
+                if subj_avg < 50.0:
+                    weak_subjects.append(subj.name)
+            else:
+                # Subject linked but no marks recorded yet
+                subject_averages[subj.name] = 0.0
+
+    # Line Chart: Monthly Performance progress (exam submissions this month)
     exam_subs = ExamSubmission.objects.filter(
         student=student_profile,
         submitted_at__year=current_year,
         submitted_at__month=current_month,
         is_published=True
     ).order_by('submitted_at')
-
     graph_labels = [es.exam.title[:15] for es in exam_subs]
     graph_data = [es.percentage for es in exam_subs]
 
-    # Combined Table Items (Live Classes, Assignments, Exams)
-    items = []
+    # Pie Chart Data: Subject Averages
+    pie_labels = list(subject_averages.keys())
+    pie_data = list(subject_averages.values())
 
-    if cb:
-        # Live Classes
-        live_classes = LiveClass.objects.filter(class_batch=cb).order_by('-scheduled_at')
-        for lc in live_classes:
-            # Check attendance
-            att = Attendance.objects.filter(student=student_profile, date=lc.scheduled_at.date()).first()
-            status = 'Attended' if (att and att.status == Attendance.Status.PRESENT) else 'Absent' if (lc.scheduled_at < now) else 'Scheduled'
-            items.append({
-                'type': 'Live Class',
-                'id': lc.id,
-                'name': lc.title,
-                'datetime': lc.scheduled_at,
-                'status': status,
-                'obj': lc,
-                'can_join': lc.is_active_now(),
-            })
-
-        # Assignments
-        assignments = Assignment.objects.filter(class_batch=cb).order_by('-due_date')
-        for a in assignments:
-            sub = AssignmentSubmission.objects.filter(assignment=a, student=student_profile).first()
-            status = sub.status if sub else 'PENDING'
-            items.append({
-                'type': 'Assignment',
-                'id': a.id,
-                'name': a.title,
-                'datetime': a.due_date,
-                'status': status,
-                'obj': a,
-                'sub': sub,
-            })
-
-        # Exams
-        exams = Exam.objects.filter(class_batch=cb).order_by('-scheduled_at')
-        for e in exams:
-            sub = ExamSubmission.objects.filter(exam=e, student=student_profile).first()
-            status = sub.status if sub else 'PENDING'
-            items.append({
-                'type': 'Exam',
-                'id': e.id,
-                'name': e.title,
-                'datetime': e.scheduled_at,
-                'status': status,
-                'obj': e,
-                'sub': sub,
-            })
-
-    # Sort combined items by datetime
-    items.sort(key=lambda x: x['datetime'], reverse=True)
-
-    # Student Ranking Metrics
-    ranking_metrics = get_student_ranking_metrics(student_profile)
-
-    # Assigned Recorded Playlists
-    assigned_playlists = [sp.playlist for sp in student_profile.assigned_playlists.select_related('playlist').prefetch_related('playlist__videos').all()]
+    # Attendance Bar Chart (last 7 live classes)
+    att_labels = []
+    att_data = []
+    if course and batch:
+        past_classes = LiveClass.objects.filter(course=course, batch=batch, scheduled_at__lte=now).order_by('-scheduled_at')[:7]
+        past_classes = list(reversed(past_classes))
+        for lc in past_classes:
+            att = Attendance.objects.filter(student=student_profile, course=course, batch=batch, live_class=lc).first()
+            if not att:
+                att = Attendance.objects.filter(student=student_profile, course=course, batch=batch, date=lc.scheduled_at.date()).first()
+            
+            val = 1 if (att and att.status == Attendance.Status.PRESENT) else 0
+            att_data.append(val)
+            att_labels.append(lc.scheduled_at.strftime('%m/%d'))
 
     context = {
         'student_profile': student_profile,
-        'next_live_class': next_live_class,
-        'next_exam': next_exam,
-        'next_assignment': next_assignment,
+        'next_live_class': upcoming_live_class,
+        'recorded_videos_count': recorded_videos_count,
+        'assignments_count': assignments_count,
+        'exams_count': exams_count,
+        'ranking_metrics': ranking_metrics,
+        'overall_performance': overall_performance,
+        'weak_subjects': weak_subjects,
         'graph_labels': graph_labels,
         'graph_data': graph_data,
-        'items': items,
-        'ranking_metrics': ranking_metrics,
-        'assigned_playlists': assigned_playlists,
+        'pie_labels': pie_labels,
+        'pie_data': pie_data,
+        'att_labels': att_labels,
+        'att_data': att_data,
     }
     return render(request, 'student/dashboard.html', context)
 
 
 @student_required
+def student_live_classes(request):
+    student_profile = get_object_or_404(StudentProfile, user=request.user)
+    course = student_profile.course
+    batch = student_profile.batch
+    now = timezone.now()
+
+    next_live_class = LiveClass.objects.filter(course=course, batch=batch, scheduled_at__gte=now).order_by('scheduled_at').first() if (course and batch) else None
+
+    # Fetch all live classes and look up attendance
+    live_classes_list = []
+    if course and batch:
+        live_classes = LiveClass.objects.filter(course=course, batch=batch).order_by('-scheduled_at')
+        for lc in live_classes:
+            att = Attendance.objects.filter(student=student_profile, course=course, batch=batch, live_class=lc).first()
+            if not att:
+                att = Attendance.objects.filter(student=student_profile, course=course, batch=batch, date=lc.scheduled_at.date()).first()
+            
+            status = 'Attended' if (att and att.status == Attendance.Status.PRESENT) else 'Absent' if (lc.scheduled_at < now) else 'Scheduled'
+            live_classes_list.append({
+                'obj': lc,
+                'status': status,
+                'can_join': lc.is_active_now(),
+            })
+
+    context = {
+        'student_profile': student_profile,
+        'next_live_class': next_live_class,
+        'live_classes': live_classes_list,
+    }
+    return render(request, 'student/live_classes.html', context)
+
+
+@student_required
+def student_recorded_classes(request):
+    student_profile = get_object_or_404(StudentProfile, user=request.user)
+    course = student_profile.course
+
+    recorded_videos = RecordedVideo.objects.filter(course=course).select_related('subject').order_by('subject__name', '-created_at') if course else []
+
+    # Group recorded videos by subject
+    subjects_dict = {}
+    uncategorized_videos = []
+    
+    for v in recorded_videos:
+        if v.subject:
+            if v.subject not in subjects_dict:
+                subjects_dict[v.subject] = []
+            subjects_dict[v.subject].append(v)
+        else:
+            uncategorized_videos.append(v)
+            
+    grouped_videos = []
+    sorted_subjects = sorted(subjects_dict.keys(), key=lambda s: s.name)
+    for subj in sorted_subjects:
+        grouped_videos.append({
+            'subject': subj,
+            'videos': subjects_dict[subj]
+        })
+    if uncategorized_videos:
+        grouped_videos.append({
+            'subject': None,
+            'videos': uncategorized_videos
+        })
+
+    context = {
+        'student_profile': student_profile,
+        'grouped_videos': grouped_videos,
+    }
+    return render(request, 'student/recorded_classes.html', context)
+
+
+@student_required
+def student_assignments(request):
+    student_profile = get_object_or_404(StudentProfile, user=request.user)
+    course = student_profile.course
+    batch = student_profile.batch
+
+    unattempted = []
+    attempted = []
+
+    if course and batch:
+        assignments = Assignment.objects.filter(course=course, batch=batch)
+        for a in assignments:
+            sub = AssignmentSubmission.objects.filter(assignment=a, student=student_profile).first()
+            is_submitted = sub and sub.status in [AssignmentSubmission.Status.SUBMITTED, AssignmentSubmission.Status.EVALUATED]
+            
+            item = {
+                'obj': a,
+                'sub': sub,
+                'status': sub.status if sub else 'PENDING',
+                'is_submitted': is_submitted,
+            }
+            if not is_submitted:
+                unattempted.append(item)
+            else:
+                attempted.append(item)
+
+        # Sort unattempted by due date ascending (nearest first)
+        unattempted.sort(key=lambda x: x['obj'].due_date)
+        # Sort attempted by due date descending (latest first)
+        attempted.sort(key=lambda x: x['obj'].due_date, reverse=True)
+
+    sorted_assignments = unattempted + attempted
+
+    context = {
+        'student_profile': student_profile,
+        'assignments': sorted_assignments,
+    }
+    return render(request, 'student/assignments.html', context)
+
+
+@student_required
+def student_exams(request):
+    student_profile = get_object_or_404(StudentProfile, user=request.user)
+    course = student_profile.course
+    batch = student_profile.batch
+
+    daily_list = []
+    monthly_list = []
+
+    if course and batch:
+        # Daily Quick Exams
+        daily_exams = Exam.objects.filter(course=course, batch=batch, exam_type=Exam.ExamType.DAILY_QUICK).order_by('-scheduled_at')
+        for e in daily_exams:
+            sub = ExamSubmission.objects.filter(exam=e, student=student_profile).first()
+            daily_list.append({
+                'obj': e,
+                'sub': sub,
+                'status': sub.status if sub else 'PENDING',
+            })
+
+        # Monthly Recap Exams
+        monthly_exams = Exam.objects.filter(course=course, batch=batch, exam_type=Exam.ExamType.MONTHLY_RECAP).order_by('-scheduled_at')
+        for e in monthly_exams:
+            sub = ExamSubmission.objects.filter(exam=e, student=student_profile).first()
+            monthly_list.append({
+                'obj': e,
+                'sub': sub,
+                'status': sub.status if sub else 'PENDING',
+            })
+
+    context = {
+        'student_profile': student_profile,
+        'daily_exams': daily_list,
+        'monthly_exams': monthly_list,
+    }
+    return render(request, 'student/exams.html', context)
+
+
+@student_required
 def take_exam(request, exam_id):
     student_profile = get_object_or_404(StudentProfile, user=request.user)
-    exam = get_object_or_404(Exam, id=exam_id, class_batch=student_profile.class_batch)
+    exam = get_object_or_404(Exam, id=exam_id, course=student_profile.course, batch=student_profile.batch)
 
     # Check existing submission
     submission, created = ExamSubmission.objects.get_or_create(
@@ -189,7 +363,7 @@ def take_exam(request, exam_id):
 @student_required
 def submit_assignment_view(request, assignment_id):
     student_profile = get_object_or_404(StudentProfile, user=request.user)
-    assignment = get_object_or_404(Assignment, id=assignment_id, class_batch=student_profile.class_batch)
+    assignment = get_object_or_404(Assignment, id=assignment_id, course=student_profile.course, batch=student_profile.batch)
 
     if request.method == 'POST':
         file_up = request.FILES.get('assignment_file')
@@ -220,12 +394,14 @@ def submit_assignment_view(request, assignment_id):
 @student_required
 def student_reviews(request):
     student_profile = get_object_or_404(StudentProfile, user=request.user)
-    cb = student_profile.class_batch
+    course = student_profile.course
+    batch = student_profile.batch
 
     # Find teachers student interacted with
     teacher_ids = list(User.objects.filter(
         role=User.Role.TEACHER,
-        teacher_assignments__class_batch=cb
+        teacher_assignments__course=course,
+        teacher_assignments__batch=batch
     ).values_list('id', flat=True).distinct())
 
     teachers = User.objects.filter(id__in=teacher_ids)

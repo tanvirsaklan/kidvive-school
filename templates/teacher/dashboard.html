@@ -19,10 +19,10 @@
         </div>
     </div>
 
-    <!-- Assigned Class Batches & Subjects Cards -->
+    <!-- Assigned Courses & Subjects Cards -->
     <div class="card-custom mb-4">
         <div class="card-header-custom">
-            <span><i class="fa-solid fa-book-bookmark text-primary me-2"></i> Your Assigned Classes & Subjects</span>
+            <span><i class="fa-solid fa-book-bookmark text-primary me-2"></i> Your Assigned Courses & Subjects</span>
         </div>
         <div class="card-body-custom">
             <div class="row g-3">
@@ -30,14 +30,14 @@
                 <div class="col-md-4 col-sm-6">
                     <div class="p-3 border rounded-3 bg-light d-flex align-items-center justify-content-between">
                         <div>
-                            <span class="badge bg-indigo text-dark mb-1 fs-6">{{ ta.class_batch }}</span>
+                            <span class="badge bg-indigo text-dark mb-1 fs-6">{{ ta.course.name }} Batch {{ ta.batch.name }}</span>
                             <h5 class="fw-bold mb-0 text-primary">{{ ta.subject.name }}</h5>
                         </div>
                         <i class="fa-solid fa-graduation-cap fs-2 text-muted opacity-50"></i>
                     </div>
                 </div>
                 {% empty %}
-                <div class="col-12 text-center text-muted py-3">No classes or subjects assigned yet by Admin.</div>
+                <div class="col-12 text-center text-muted py-3">No courses or subjects assigned yet by Admin.</div>
                 {% endfor %}
             </div>
         </div>
@@ -58,7 +58,7 @@
                         <li class="list-group-item py-3 d-flex justify-content-between align-items-center">
                             <div>
                                 <h6 class="fw-bold mb-1">{{ lc.title }}</h6>
-                                <span class="badge bg-info text-dark me-2">{{ lc.class_batch }}</span>
+                                <span class="badge bg-info text-dark me-2">{{ lc.course.name }} Batch {{ lc.batch.name }}</span>
                                 <small class="text-muted"><i class="fa-regular fa-clock me-1"></i>{{ lc.scheduled_at|date:"M d, h:i A" }}</small>
                             </div>
                             <a href="{{ lc.meeting_link }}" target="_blank" class="btn btn-outline-primary btn-sm rounded-pill"><i class="fa-solid fa-arrow-right-to-bracket me-1"></i> Join</a>
@@ -85,7 +85,7 @@
                             <div>
                                 <h6 class="fw-bold mb-1">{{ e.title }}</h6>
                                 <span class="badge bg-success me-2">{{ e.get_exam_type_display }}</span>
-                                <span class="badge bg-info text-dark">{{ e.class_batch }}</span>
+                                <span class="badge bg-info text-dark">{{ e.course.name }} Batch {{ e.batch.name }}</span>
                             </div>
                             <a href="{% url 'teacher_exam_submissions' e.id %}" class="btn btn-outline-success btn-sm rounded-pill"><i class="fa-solid fa-list-check me-1"></i> Submissions</a>
                         </li>

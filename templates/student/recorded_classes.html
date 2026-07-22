@@ -1,0 +1,124 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Recorded Lectures - Student Workspace{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-0">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="fw-bold mb-1"><i class="fa-solid fa-film text-purple me-2"></i> Recorded Classes</h2>
+            <p class="text-muted mb-0">Watch recorded lectures for your subjects anytime, anywhere</p>
+        </div>
+    </div>
+
+    <!-- Recorded Course Videos Card -->
+    <div class="card-custom">
+        <div class="card-header-custom bg-light">
+            <span><i class="fa-solid fa-book-open text-purple me-2"></i> Course Subjects Lectures</span>
+        </div>
+        <div class="card-body-custom">
+            {% if grouped_videos %}
+                <!-- Subject Tabs -->
+                <ul class="nav nav-pills mb-3 border-bottom pb-2" id="recordedVideoTab" role="tablist">
+                    {% for group in grouped_videos %}
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link {% if forloop.first %}active{% endif %} me-2" 
+                                id="tab-{{ group.subject.id|default:'general' }}" 
+                                data-bs-toggle="pill" 
+                                data-bs-target="#pane-{{ group.subject.id|default:'general' }}" 
+                                type="button" role="tab" 
+                                aria-controls="pane-{{ group.subject.id|default:'general' }}" 
+                                aria-selected="{% if forloop.first %}true{% endif %}">
+                            <i class="fa-solid fa-book me-1"></i> {{ group.subject.name|default:'General' }}
+                            <span class="badge bg-secondary ms-1">{{ group.videos|length }}</span>
+                        </button>
+                    </li>
+                    {% endfor %}
+                </ul>
+
+                <!-- Tabs Content -->
+                <div class="tab-content" id="recordedVideoTabContent">
+                    {% for group in grouped_videos %}
+                    <div class="tab-pane fade {% if forloop.first %}show active{% endif %}" 
+                         id="pane-{{ group.subject.id|default:'general' }}" 
+                         role="tabpanel" 
+                         aria-labelledby="tab-{{ group.subject.id|default:'general' }}">
+                        
+                        <div class="table-responsive">
+                            <table class="table table-custom mb-0">
+                                <thead>
+                                    <tr>
+                                        <th>Title</th>
+                                        <th class="d-none d-md-table-cell">Description</th>
+                                        <th>Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for v in group.videos %}
+                                    <tr>
+                                        <td class="fw-bold">{{ v.title }}</td>
+                                        <td class="d-none d-md-table-cell text-secondary">{{ v.description|default:"No description" }}</td>
+                                        <td>
+                                            <button class="btn btn-sm btn-primary-custom" onclick="playStudentVideo('{{ v.title|escapejs }}', '{{ v.get_youtube_embed_url }}', '{{ v.description|escapejs }}')">
+                                                <i class="fa-solid fa-play me-1"></i> Watch Video
+                                            </button>
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+
+                    </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <div class="text-center text-muted py-5">
+                    <i class="fa-solid fa-film text-muted fs-3 mb-2 d-block"></i>
+                    No recorded lectures found for your course.
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Student Recorded Video Player Popup -->
+<div class="modal fade" id="studentWatchVideoModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold" id="st_video_title">Recorded Lecture</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" onclick="closeStudentVideoModal()"></button>
+            </div>
+            <div class="modal-body p-3">
+                <p class="text-muted small mb-3" id="st_video_desc"></p>
+                <div id="stVideoPlayerContainer" class="ratio ratio-16x9 bg-black rounded-3 overflow-hidden">
+                    <!-- Dynamic Video Player -->
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    function playStudentVideo(title, youtubeEmbed, desc) {
+        document.getElementById('st_video_title').innerText = title;
+        document.getElementById('st_video_desc').innerText = desc || '';
+
+        const container = document.getElementById('stVideoPlayerContainer');
+        if (youtubeEmbed) {
+            container.innerHTML = `<iframe src="${youtubeEmbed}" allowfullscreen style="border:none;"></iframe>`;
+        } else {
+            container.innerHTML = `<div class="d-flex align-items-center justify-content-center text-white">No video player source available</div>`;
+        }
+        showModalById('studentWatchVideoModal');
+    }
+
+    function closeStudentVideoModal() {
+        document.getElementById('stVideoPlayerContainer').innerHTML = '';
+    }
+</script>
+{% endblock %}

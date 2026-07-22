@@ -29,10 +29,12 @@ urlpatterns = [
 
     # Student Dashboard & Features
     path('student/', views.student_dashboard, name='student_dashboard'),
+    path('student/live-classes/', views.student_live_classes, name='student_live_classes'),
+    path('student/recorded-classes/', views.student_recorded_classes, name='student_recorded_classes'),
+    path('student/assignments/', views.student_assignments, name='student_assignments'),
+    path('student/exams/', views.student_exams, name='student_exams'),
     path('student/exam/<int:exam_id>/take/', views.take_exam, name='take_exam'),
     path('student/assignment/<int:assignment_id>/submit/', views.submit_assignment_view, name='submit_assignment'),
     path('student/reviews/', views.student_reviews, name='student_reviews'),
-
-    # Parent Dashboard
-    path('parent/', views.parent_dashboard, name='parent_dashboard'),
 ]
+

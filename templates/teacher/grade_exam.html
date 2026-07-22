@@ -10,7 +10,7 @@
             <h2 class="fw-bold mb-1"><i class="fa-solid fa-square-check text-primary me-2"></i> Evaluate Student Submission</h2>
             <p class="text-muted mb-0">
                 Student: <strong>{{ submission.student.user.get_full_name|default:submission.student.user.username }}</strong> |
-                Exam: <strong>{{ submission.exam.title }}</strong> ({{ submission.exam.class_batch }})
+                Exam: <strong>{{ submission.exam.title }}</strong> ({{ submission.exam.course.name }} Batch {{ submission.exam.batch.name }})
             </p>
         </div>
 

@@ -2,14 +2,14 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.http import JsonResponse
-from django.db.models import Avg, Count
+from django.db.models import Avg, Count, Q
 from django.utils import timezone
 import datetime
 
 from core.models import (
-    User, SchoolClass, Batch, ClassBatch, Subject, TeacherAssignment,
-    StudentProfile, ParentProfile, LiveClass, Assignment, AssignmentSubmission,
-    Exam, ExamSubmission, ExamAnswer, RecordedPlaylist, RecordedVideo, StudentRecordedPlaylist
+    User, Course, Batch, Subject, TeacherAssignment,
+    StudentProfile, LiveClass, Assignment,
+    Exam, ExamSubmission, RecordedVideo
 )
 
 def admin_required(view_func):
@@ -34,7 +34,7 @@ def admin_dashboard(request):
         year, month = now.year, now.month
         selected_month_str = now.strftime('%Y-%m')
 
-    total_classes = SchoolClass.objects.count()
+    total_classes = Course.objects.count()
     total_batches = Batch.objects.count()
     total_assignments = Assignment.objects.filter(created_at__year=year, created_at__month=month).count()
     total_exams = Exam.objects.filter(created_at__year=year, created_at__month=month).count()
@@ -42,27 +42,35 @@ def admin_dashboard(request):
     total_students = User.objects.filter(role=User.Role.STUDENT).count()
     pending_approvals = User.objects.filter(is_approved=False).count()
 
-    class_batches = ClassBatch.objects.all()
+    # Engagement: overall average exam score by course/batch pairs that have students
+    active_pairs = StudentProfile.objects.exclude(course=None).exclude(batch=None).values('course', 'batch').distinct()
     engagement_labels = []
     engagement_data = []
 
-    for cb in class_batches:
-        avg_score = ExamSubmission.objects.filter(exam__class_batch=cb, submitted_at__year=year, submitted_at__month=month).aggregate(Avg('percentage'))['percentage__avg'] or 0
-        engagement_labels.append(str(cb))
+    for pair in active_pairs:
+        c = Course.objects.get(id=pair['course'])
+        b = Batch.objects.get(id=pair['batch'])
+        avg_score = ExamSubmission.objects.filter(
+            exam__course=c,
+            exam__batch=b,
+            submitted_at__year=year,
+            submitted_at__month=month
+        ).aggregate(Avg('percentage'))['percentage__avg'] or 0
+        engagement_labels.append(f"{c.name} {b.name}")
         engagement_data.append(round(avg_score, 1))
 
-    classes = SchoolClass.objects.all()
-    class_stats_labels = [c.name for c in classes]
+    courses = Course.objects.all()
+    class_stats_labels = [c.name for c in courses]
     class_stats_data = []
-    for c in classes:
-        avg_perc = ExamSubmission.objects.filter(exam__class_batch__school_class=c).aggregate(Avg('percentage'))['percentage__avg'] or 0
+    for c in courses:
+        avg_perc = ExamSubmission.objects.filter(exam__course=c).aggregate(Avg('percentage'))['percentage__avg'] or 0
         class_stats_data.append(round(avg_perc, 1))
 
     batches = Batch.objects.all()
     batch_stats_labels = [b.name for b in batches]
     batch_stats_data = []
     for b in batches:
-        avg_perc = ExamSubmission.objects.filter(exam__class_batch__batch=b).aggregate(Avg('percentage'))['percentage__avg'] or 0
+        avg_perc = ExamSubmission.objects.filter(exam__batch=b).aggregate(Avg('percentage'))['percentage__avg'] or 0
         batch_stats_data.append(round(avg_perc, 1))
 
     current_date = timezone.now().date()
@@ -100,9 +108,16 @@ def admin_users(request):
 
         if action == 'approve':
             user_id = request.POST.get('user_id')
+            batch_id = request.POST.get('batch_id')
             u = get_object_or_404(User, id=user_id)
             u.is_approved = True
             u.save()
+
+            if u.role == User.Role.STUDENT and batch_id:
+                sp = get_object_or_404(StudentProfile, user=u)
+                sp.batch = get_object_or_404(Batch, id=batch_id)
+                sp.save()
+
             msg = f"User {u.get_full_name() or u.username} approved successfully."
             if is_ajax(request):
                 return JsonResponse({'success': True, 'message': msg})
@@ -114,7 +129,12 @@ def admin_users(request):
             password = request.POST.get('password', '')
             phone = request.POST.get('phone', '').strip()
 
-            if User.objects.filter(email__iexact=email).exists():
+            if not email or not phone:
+                msg = "Email and Phone number are mandatory for teachers."
+                if is_ajax(request):
+                    return JsonResponse({'success': False, 'error': msg})
+                messages.error(request, msg)
+            elif User.objects.filter(email__iexact=email).exists():
                 msg = "A user with this email already exists."
                 if is_ajax(request):
                     return JsonResponse({'success': False, 'error': msg})
@@ -142,39 +162,72 @@ def admin_users(request):
             user_id = request.POST.get('user_id')
             u = get_object_or_404(User, id=user_id)
             name = request.POST.get('name', '').strip()
+            username = request.POST.get('username', '').strip()
+            email = request.POST.get('email', '').strip().lower()
             phone = request.POST.get('phone', '').strip()
-            if name:
-                u.first_name = name.split(' ')[0]
-                u.last_name = ' '.join(name.split(' ')[1:]) if ' ' in name else ''
-            u.phone = phone
-            u.save()
-            msg = f"User {u.get_full_name() or u.username} updated."
-            if is_ajax(request):
-                return JsonResponse({'success': True, 'message': msg})
-            messages.success(request, msg)
+            role = request.POST.get('role', '').strip()
+            is_approved = request.POST.get('is_approved') == 'true'
+
+            if role in [User.Role.STUDENT, User.Role.TEACHER] and not phone:
+                msg = "Phone number is mandatory for students and teachers."
+                if is_ajax(request):
+                    return JsonResponse({'success': False, 'error': msg})
+                messages.error(request, msg)
+            elif role in [User.Role.STUDENT, User.Role.TEACHER] and not email:
+                msg = "Email is mandatory for students and teachers."
+                if is_ajax(request):
+                    return JsonResponse({'success': False, 'error': msg})
+                messages.error(request, msg)
+            else:
+                if User.objects.filter(email__iexact=email).exclude(id=u.id).exists():
+                    msg = "A user with this email already exists."
+                    if is_ajax(request):
+                        return JsonResponse({'success': False, 'error': msg})
+                    messages.error(request, msg)
+                elif User.objects.filter(username__iexact=username).exclude(id=u.id).exists():
+                    msg = "A user with this username already exists."
+                    if is_ajax(request):
+                        return JsonResponse({'success': False, 'error': msg})
+                    messages.error(request, msg)
+                else:
+                    if name:
+                        u.first_name = name.split(' ')[0]
+                        u.last_name = ' '.join(name.split(' ')[1:]) if ' ' in name else ''
+                    if username:
+                        u.username = username
+                    if email:
+                        u.email = email
+                    u.phone = phone
+                    u.role = role
+                    u.is_approved = is_approved
+                    u.save()
+
+                    if u.role == User.Role.STUDENT:
+                        StudentProfile.objects.get_or_create(user=u)
+
+                    msg = f"User {u.get_full_name() or u.username} updated."
+                    if is_ajax(request):
+                        return JsonResponse({'success': True, 'message': msg})
+                    messages.success(request, msg)
 
         elif action == 'assign_student_class':
             student_id = request.POST.get('student_id')
-            class_batch_id = request.POST.get('class_batch_id')
+            course_id = request.POST.get('course_id')
+            batch_id = request.POST.get('batch_id')
             student = get_object_or_404(StudentProfile, id=student_id)
-            if class_batch_id:
-                cb = get_object_or_404(ClassBatch, id=class_batch_id)
-                student.class_batch = cb
+            
+            if course_id:
+                student.course = get_object_or_404(Course, id=course_id)
             else:
-                student.class_batch = None
+                student.course = None
+                
+            if batch_id:
+                student.batch = get_object_or_404(Batch, id=batch_id)
+            else:
+                student.batch = None
+                
             student.save()
-            msg = "Student class assignment updated."
-            if is_ajax(request):
-                return JsonResponse({'success': True, 'message': msg})
-            messages.success(request, msg)
-
-        elif action == 'link_parent_child':
-            parent_id = request.POST.get('parent_id')
-            student_id = request.POST.get('student_id')
-            parent = get_object_or_404(ParentProfile, id=parent_id)
-            student = get_object_or_404(StudentProfile, id=student_id)
-            parent.children.add(student)
-            msg = "Parent linked to student successfully."
+            msg = "Student course and batch assignment updated."
             if is_ajax(request):
                 return JsonResponse({'success': True, 'message': msg})
             messages.success(request, msg)
@@ -191,18 +244,26 @@ def admin_users(request):
 
         return redirect('admin_users')
 
+    search_query = request.GET.get('q', '').strip()
+
     teachers = User.objects.filter(role=User.Role.TEACHER)
-    students = StudentProfile.objects.select_related('user', 'class_batch').all()
-    parents = ParentProfile.objects.select_related('user').prefetch_related('children').all()
-    pending_users = User.objects.filter(is_approved=False)
-    class_batches = ClassBatch.objects.all()
+    students = StudentProfile.objects.select_related('user', 'course', 'batch').all()
+    pending_users = User.objects.filter(is_approved=False).prefetch_related('student_profile__course')
+
+    if search_query:
+        teachers = teachers.filter(Q(email__icontains=search_query) | Q(phone__icontains=search_query))
+        students = students.filter(Q(user__email__icontains=search_query) | Q(user__phone__icontains=search_query))
+        pending_users = pending_users.filter(Q(email__icontains=search_query) | Q(phone__icontains=search_query))
+
+    courses = Course.objects.all()
+    batches = Batch.objects.all()
 
     context = {
         'teachers': teachers,
         'students': students,
-        'parents': parents,
         'pending_users': pending_users,
-        'class_batches': class_batches,
+        'courses': courses,
+        'batches': batches,
     }
     return render(request, 'admin/users.html', context)
 
@@ -215,17 +276,17 @@ def admin_academics(request):
         if action == 'create_class':
             name = request.POST.get('name', '').strip()
             if name:
-                SchoolClass.objects.get_or_create(name=name)
-                messages.success(request, f"Class '{name}' created.")
+                Course.objects.get_or_create(name=name)
+                messages.success(request, f"Course '{name}' created.")
 
         elif action == 'edit_class':
-            class_id = request.POST.get('id')
+            course_id = request.POST.get('id')
             name = request.POST.get('name', '').strip()
-            c = get_object_or_404(SchoolClass, id=class_id)
+            c = get_object_or_404(Course, id=course_id)
             if name:
                 c.name = name
                 c.save()
-                messages.success(request, f"Class updated to '{name}'.")
+                messages.success(request, f"Course updated to '{name}'.")
 
         elif action == 'create_batch':
             name = request.POST.get('name', '').strip()
@@ -241,14 +302,6 @@ def admin_academics(request):
                 b.name = name
                 b.save()
                 messages.success(request, f"Batch updated to '{name}'.")
-
-        elif action == 'create_class_batch':
-            class_id = request.POST.get('class_id')
-            batch_id = request.POST.get('batch_id')
-            c = get_object_or_404(SchoolClass, id=class_id)
-            b = get_object_or_404(Batch, id=batch_id)
-            ClassBatch.objects.get_or_create(school_class=c, batch=b)
-            messages.success(request, f"Assigned {c.name} - Batch {b.name}.")
 
         elif action == 'create_subject':
             name = request.POST.get('name', '').strip()
@@ -267,24 +320,26 @@ def admin_academics(request):
 
         elif action == 'assign_teacher':
             teacher_id = request.POST.get('teacher_id')
-            class_batch_id = request.POST.get('class_batch_id')
+            course_id = request.POST.get('course_id')
+            batch_id = request.POST.get('batch_id')
             subject_id = request.POST.get('subject_id')
+            
             teacher = get_object_or_404(User, id=teacher_id, role=User.Role.TEACHER)
-            cb = get_object_or_404(ClassBatch, id=class_batch_id)
+            course = get_object_or_404(Course, id=course_id)
+            batch = get_object_or_404(Batch, id=batch_id)
             sub = get_object_or_404(Subject, id=subject_id)
-            TeacherAssignment.objects.get_or_create(teacher=teacher, class_batch=cb, subject=sub)
-            messages.success(request, f"Teacher assigned to {cb} for {sub.name}.")
+            
+            TeacherAssignment.objects.get_or_create(teacher=teacher, course=course, batch=batch, subject=sub)
+            messages.success(request, f"Teacher assigned to {course.name} Batch {batch.name} for {sub.name}.")
 
         elif action in ['delete_class', 'delete_batch', 'delete_subject', 'delete_class_batch', 'delete_assignment']:
             item_id = request.POST.get('id')
             if action == 'delete_class':
-                SchoolClass.objects.filter(id=item_id).delete()
+                Course.objects.filter(id=item_id).delete()
             elif action == 'delete_batch':
                 Batch.objects.filter(id=item_id).delete()
             elif action == 'delete_subject':
                 Subject.objects.filter(id=item_id).delete()
-            elif action == 'delete_class_batch':
-                ClassBatch.objects.filter(id=item_id).delete()
             elif action == 'delete_assignment':
                 TeacherAssignment.objects.filter(id=item_id).delete()
             messages.success(request, "Item deleted successfully.")
@@ -293,17 +348,15 @@ def admin_academics(request):
             return JsonResponse({'success': True})
         return redirect('admin_academics')
 
-    classes = SchoolClass.objects.all()
+    courses = Course.objects.all()
     batches = Batch.objects.all()
-    class_batches = ClassBatch.objects.select_related('school_class', 'batch').all()
     subjects = Subject.objects.all()
-    teacher_assignments = TeacherAssignment.objects.select_related('teacher', 'class_batch', 'subject').all()
+    teacher_assignments = TeacherAssignment.objects.select_related('teacher', 'course', 'batch', 'subject').all()
     teachers = User.objects.filter(role=User.Role.TEACHER)
 
     context = {
-        'classes': classes,
+        'classes': courses,
         'batches': batches,
-        'class_batches': class_batches,
         'subjects': subjects,
         'teacher_assignments': teacher_assignments,
         'teachers': teachers,
@@ -364,9 +417,9 @@ def admin_activities(request):
         messages.success(request, msg)
         return redirect('admin_activities')
 
-    live_classes = LiveClass.objects.select_related('teacher', 'class_batch').order_by('-scheduled_at')
-    assignments = Assignment.objects.select_related('teacher', 'class_batch', 'subject').order_by('-created_at')
-    exams = Exam.objects.select_related('teacher', 'class_batch', 'subject').order_by('-created_at')
+    live_classes = LiveClass.objects.select_related('teacher', 'course', 'batch').order_by('-scheduled_at')
+    assignments = Assignment.objects.select_related('teacher', 'course', 'batch', 'subject').order_by('-created_at')
+    exams = Exam.objects.select_related('teacher', 'course', 'batch', 'subject').order_by('-created_at')
 
     context = {
         'live_classes': live_classes,
@@ -378,55 +431,27 @@ def admin_activities(request):
 
 @admin_required
 def admin_recorded_classes(request):
-    """Admin-only management for recorded playlists, video uploads, and student playlist assignments."""
+    """Admin-only management for recorded course videos."""
     if request.method == 'POST':
         action = request.POST.get('action')
 
-        if action == 'create_playlist':
-            title = request.POST.get('title', '').strip()
-            description = request.POST.get('description', '').strip()
-            if title:
-                RecordedPlaylist.objects.create(title=title, description=description)
-                msg = f"Recorded Playlist '{title}' created."
-                if is_ajax(request):
-                    return JsonResponse({'success': True, 'message': msg})
-                messages.success(request, msg)
-
-        elif action == 'edit_playlist':
-            playlist_id = request.POST.get('id')
-            pl = get_object_or_404(RecordedPlaylist, id=playlist_id)
-            pl.title = request.POST.get('title', '').strip()
-            pl.description = request.POST.get('description', '').strip()
-            pl.save()
-            msg = f"Playlist '{pl.title}' updated."
-            if is_ajax(request):
-                return JsonResponse({'success': True, 'message': msg})
-            messages.success(request, msg)
-
-        elif action == 'delete_playlist':
-            playlist_id = request.POST.get('id')
-            RecordedPlaylist.objects.filter(id=playlist_id).delete()
-            msg = "Playlist deleted."
-            if is_ajax(request):
-                return JsonResponse({'success': True, 'message': msg})
-            messages.success(request, msg)
-
-        elif action == 'create_video':
-            playlist_id = request.POST.get('playlist_id')
+        if action == 'create_video':
+            course_id = request.POST.get('course_id')
+            subject_id = request.POST.get('subject_id')
             title = request.POST.get('title', '').strip()
             description = request.POST.get('description', '').strip()
             youtube_url = request.POST.get('youtube_url', '').strip()
-            video_file = request.FILES.get('video_file')
 
-            pl = get_object_or_404(RecordedPlaylist, id=playlist_id)
+            course = get_object_or_404(Course, id=course_id)
+            subject = get_object_or_404(Subject, id=subject_id) if subject_id else None
             RecordedVideo.objects.create(
-                playlist=pl,
+                course=course,
+                subject=subject,
                 title=title,
                 description=description,
-                youtube_url=youtube_url,
-                video_file=video_file
+                youtube_url=youtube_url
             )
-            msg = f"Recorded video '{title}' added to playlist '{pl.title}'."
+            msg = f"Recorded video '{title}' added to course '{course.name}'."
             if is_ajax(request):
                 return JsonResponse({'success': True, 'message': msg})
             messages.success(request, msg)
@@ -437,12 +462,14 @@ def admin_recorded_classes(request):
             v.title = request.POST.get('title', '').strip()
             v.description = request.POST.get('description', '').strip()
             v.youtube_url = request.POST.get('youtube_url', '').strip()
-            file_up = request.FILES.get('video_file')
-            if file_up:
-                v.video_file = file_up
-            playlist_id = request.POST.get('playlist_id')
-            if playlist_id:
-                v.playlist = get_object_or_404(RecordedPlaylist, id=playlist_id)
+            course_id = request.POST.get('course_id')
+            if course_id:
+                v.course = get_object_or_404(Course, id=course_id)
+            subject_id = request.POST.get('subject_id')
+            if subject_id:
+                v.subject = get_object_or_404(Subject, id=subject_id)
+            else:
+                v.subject = None
             v.save()
             msg = f"Recorded video '{v.title}' updated."
             if is_ajax(request):
@@ -457,33 +484,13 @@ def admin_recorded_classes(request):
                 return JsonResponse({'success': True, 'message': msg})
             messages.success(request, msg)
 
-        elif action == 'assign_playlist_student':
-            student_id = request.POST.get('student_id')
-            playlist_id = request.POST.get('playlist_id')
-            student = get_object_or_404(StudentProfile, id=student_id)
-            playlist = get_object_or_404(RecordedPlaylist, id=playlist_id)
-            StudentRecordedPlaylist.objects.get_or_create(student=student, playlist=playlist)
-            msg = f"Playlist '{playlist.title}' assigned to {student.user.get_full_name() or student.user.username}."
-            if is_ajax(request):
-                return JsonResponse({'success': True, 'message': msg})
-            messages.success(request, msg)
-
-        elif action == 'unassign_playlist_student':
-            student_id = request.POST.get('student_id')
-            playlist_id = request.POST.get('playlist_id')
-            StudentRecordedPlaylist.objects.filter(student_id=student_id, playlist_id=playlist_id).delete()
-            msg = "Student playlist assignment removed."
-            if is_ajax(request):
-                return JsonResponse({'success': True, 'message': msg})
-            messages.success(request, msg)
-
         return redirect('admin_recorded_classes')
 
-    playlists = RecordedPlaylist.objects.prefetch_related('videos', 'assigned_students__student__user').all()
-    students = StudentProfile.objects.select_related('user', 'class_batch').all()
+    courses = Course.objects.prefetch_related('recorded_videos__subject').all()
+    subjects = Subject.objects.all()
 
     context = {
-        'playlists': playlists,
-        'students': students,
+        'courses': courses,
+        'subjects': subjects,
     }
     return render(request, 'admin/recorded_classes.html', context)
