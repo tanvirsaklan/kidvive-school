@@ -134,7 +134,7 @@
                             <td>
                                 {% if t.teacher_assignments.all %}
                                     {% for ta in t.teacher_assignments.all %}
-                                        <span class="badge bg-purple text-white mb-1">Batch {{ ta.batch.name }}</span>
+                                        <span class="badge bg-purple text-black mb-1">Batch {{ ta.batch.name }}</span>
                                     {% endfor %}
                                 {% else %}
                                     <span class="badge bg-secondary">Unassigned</span>

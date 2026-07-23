@@ -55,10 +55,19 @@ def student_dashboard(request):
         ).distinct()
 
         for subj in subjects_in_course:
-            # Exams average
-            exam_avg = ExamSubmission.objects.filter(
+            # Daily Quiz average
+            daily_quiz_avg = ExamSubmission.objects.filter(
                 student=student_profile,
                 exam__subject=subj,
+                exam__exam_type=Exam.ExamType.DAILY_QUICK,
+                is_published=True
+            ).aggregate(Avg('percentage'))['percentage__avg']
+
+            # Monthly Mock average
+            monthly_mock_avg = ExamSubmission.objects.filter(
+                student=student_profile,
+                exam__subject=subj,
+                exam__exam_type=Exam.ExamType.MONTHLY_RECAP,
                 is_published=True
             ).aggregate(Avg('percentage'))['percentage__avg']
 
@@ -76,16 +85,19 @@ def student_dashboard(request):
                     asgn_count += 1
             asgn_avg = (asgn_perc_sum / asgn_count) if asgn_count > 0 else None
 
-            # Combine averages
-            subj_avg = None
-            if exam_avg is not None and asgn_avg is not None:
-                subj_avg = (float(exam_avg) + asgn_avg) / 2.0
-            elif exam_avg is not None:
-                subj_avg = float(exam_avg)
-            elif asgn_avg is not None:
-                subj_avg = asgn_avg
+            # Calculate Subject Performance (Homework: 20%, Daily Quiz: 25%, Monthly Mock: 30%)
+            # Scaled to sum to 100% based on available components
+            components = []
+            if asgn_avg is not None:
+                components.append((20.0, float(asgn_avg)))
+            if daily_quiz_avg is not None:
+                components.append((25.0, float(daily_quiz_avg)))
+            if monthly_mock_avg is not None:
+                components.append((30.0, float(monthly_mock_avg)))
 
-            if subj_avg is not None:
+            total_weight = sum(c[0] for c in components)
+            if total_weight > 0:
+                subj_avg = sum((c[0] / total_weight) * c[1] for c in components)
                 subject_averages[subj.name] = round(subj_avg, 1)
                 if subj_avg < 50.0:
                     weak_subjects.append(subj.name)

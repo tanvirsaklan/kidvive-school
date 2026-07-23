@@ -57,7 +57,11 @@
                                                 "question_text": "{{ q.question_text|escapejs }}",
                                                 "question_type": "{{ q.question_type }}",
                                                 "marks": {{ q.marks }},
-                                                "options": {{ q.options|safe }},
+                                                "options": [
+                                                    {% for opt in q.options %}
+                                                        "{{ opt|escapejs }}"{% if not forloop.last %},{% endif %}
+                                                    {% endfor %}
+                                                ],
                                                 "correct_option": {% if q.correct_option is not None %}{{ q.correct_option }}{% else %}null{% endif %}
                                             }{% if not forloop.last %},{% endif %}
                                         {% endfor %}
@@ -269,6 +273,10 @@
     function addCreateQuestionCard() {
         const examType = document.getElementById('exam_type_select').value;
         addQuestionCardToContainer('questionsContainer', null, examType);
+    }
+
+    function addQuestionCard() {
+        addCreateQuestionCard();
     }
 
     function toggleExamTypeRules() {

@@ -12,7 +12,7 @@
             <p class="text-muted mb-0">
                 Course: <span class="badge bg-indigo text-dark font-normal fs-6">{{ student_profile.course.name|default:'Unassigned' }}</span>
                 Batch: <span class="badge bg-indigo text-dark font-normal fs-6">{{ student_profile.batch.name|default:'Unassigned' }}</span>
-                <span class="badge bg-warning text-dark fs-6 ms-2 shadow-sm" title="Rank Score = (Overall Score %) * (Attendance %)">
+                <span class="badge bg-warning text-dark fs-6 ms-2 shadow-sm" title="Rank Score = FunLearn Success Score (FSS)">
                     <i class="fa-solid fa-trophy text-dark me-1"></i> Rank #{{ ranking_metrics.rank }} of {{ ranking_metrics.total_students }} (Score: {{ ranking_metrics.rank_score }})
                 </span> | 
                 Welcome back, <strong>{{ user.get_full_name|default:user.username }}</strong>
@@ -114,7 +114,7 @@
                         </li>
                         <li>
                             <span class="bullet bg-warning"></span>
-                            <strong>Total Average Score:</strong> <span class="fw-semibold text-warning">{{ ranking_metrics.overall_score }}%</span>
+                            <strong>Total Average Score:</strong> <span class="fw-semibold text-warning">{{ total_average_score }}%</span>
                         </li>
                         <li>
                             <span class="bullet bg-danger"></span>
