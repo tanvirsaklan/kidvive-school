@@ -40,7 +40,7 @@
                         <tr>
                             <td class="fw-bold">{{ e.title }}</td>
                             <td>
-                                <span class="badge {% if e.exam_type == 'DAILY_QUICK' %}bg-primary{% elif e.exam_type == 'WEEKLY_QUIZ' %}bg-warning text-dark{% else %}bg-purple{% endif %}">
+                                <span class="badge {% if e.exam_type == 'DAILY_QUICK' %}bg-primary{% elif e.exam_type == 'WEEKLY_QUIZ' %}bg-warning text-dark{% else %}bg-success{% endif %}">
                                     {{ e.get_exam_type_display }}
                                     {% if e.exam_type == 'WEEKLY_QUIZ' and e.weekly_subtype %}
                                         ({{ e.get_weekly_subtype_display }})

@@ -28,7 +28,10 @@ def teacher_dashboard(request):
     teacher = request.user
     assignments = TeacherAssignment.objects.filter(teacher=teacher).select_related('course', 'batch', 'subject')
     
-    live_classes = LiveClass.objects.filter(teacher=teacher).order_by('-scheduled_at')[:5]
+    live_classes = LiveClass.objects.filter(
+        teacher=teacher,
+        status__in=[LiveClass.Status.SCHEDULED, LiveClass.Status.IN_PROGRESS]
+    ).order_by('-scheduled_at')[:5]
     recent_assignments = Assignment.objects.filter(teacher=teacher).order_by('-created_at')[:5]
     recent_exams = Exam.objects.filter(teacher=teacher).order_by('-created_at')[:5]
 
@@ -451,6 +454,8 @@ def teacher_attendance_sheet(request):
         course = get_object_or_404(Course, id=c_id)
         batch = get_object_or_404(Batch, id=b_id)
         lc = get_object_or_404(LiveClass, id=lc_id)
+        lc.status = LiveClass.Status.COMPLETED
+        lc.save()
         
         students = StudentProfile.objects.filter(course=course, batch=batch)
 

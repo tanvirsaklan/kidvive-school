@@ -129,7 +129,8 @@ class ComprehensiveSystemTest(TestCase):
             batch=self.batch,
             subject=self.subject,
             teacher=self.teacher,
-            total_marks=20
+            total_marks=20,
+            scheduled_at=timezone.now() + timezone.timedelta(hours=1)
         )
         q1 = ExamQuestion.objects.create(
             exam=exam,
@@ -257,7 +258,8 @@ class ComprehensiveSystemTest(TestCase):
             scheduled_at=timezone.now(),
             course=self.course,
             batch=self.batch,
-            teacher=self.teacher
+            teacher=self.teacher,
+            status=LiveClass.Status.COMPLETED
         )
         self.client.login(username='teacher_user', password='teacherpassword')
         att_res = self.client.post(reverse('teacher_attendance_sheet'), {
@@ -281,7 +283,8 @@ class ComprehensiveSystemTest(TestCase):
             scheduled_at=timezone.now() + timezone.timedelta(days=1),
             course=self.course,
             batch=self.batch,
-            teacher=self.teacher
+            teacher=self.teacher,
+            status=LiveClass.Status.COMPLETED
         )
         # Mark student absent for this second class
         Attendance.objects.create(
