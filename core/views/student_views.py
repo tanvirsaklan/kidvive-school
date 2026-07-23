@@ -142,6 +142,7 @@ def student_dashboard(request):
         'exams_count': exams_count,
         'ranking_metrics': ranking_metrics,
         'overall_performance': overall_performance,
+        'total_average_score': total_average_score,
         'weak_subjects': weak_subjects,
         'graph_labels': graph_labels,
         'graph_data': graph_data,

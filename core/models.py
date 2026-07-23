@@ -329,11 +329,18 @@ def get_student_ranking_metrics(student_profile):
         ).count()
         att_perc = (present_att / total_live_classes * 100.0) if total_live_classes > 0 else 100.0
 
+        total_marked_classes = Attendance.objects.filter(
+            student=peer,
+            live_class__course=course,
+            live_class__batch=batch
+        ).count()
+
         # Calculate FSS Score (Weights: Attendance: 15, Homework: 15, Daily Quiz: 20, Monthly Mock: 25)
         # Scaled weights (proportional to 100%):
         # Attendance: 20%, Homework: 20%, Daily Quiz: 26.67%, Monthly Mock: 33.33%
         components = []
-        components.append((20.0, float(att_perc)))
+        if total_marked_classes > 0:
+            components.append((20.0, float(att_perc)))
         if asgn_avg is not None:
             components.append((20.0, float(asgn_avg)))
         if daily_quiz_avg is not None:
