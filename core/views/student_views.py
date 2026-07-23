@@ -41,11 +41,8 @@ def student_dashboard(request):
 
     # Overall performance and Ranking
     ranking_metrics = get_student_ranking_metrics(student_profile)
-    attendance_perc = ranking_metrics.get('attendance_perc', 100.0)
-    total_average_score = ranking_metrics.get('overall_score', 0.0)
-    
-    # Over-all Performance: multiplying attendance percentage with total average score percentage divided by 2
-    overall_performance = round((attendance_perc * total_average_score) / 200.0, 1)
+    overall_performance = ranking_metrics.get('overall_score', 0.0)  # FSS
+    total_average_score = ranking_metrics.get('academic_avg', 0.0)    # Unweighted Academic Average
 
     # Calculate Subject Averages and Weak Subjects
     subject_averages = {}

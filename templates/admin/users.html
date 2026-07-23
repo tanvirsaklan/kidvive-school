@@ -120,6 +120,7 @@
                             <th>Teacher Name</th>
                             <th>Email</th>
                             <th>Phone</th>
+                            <th>Batch</th>
                             <th>Status</th>
                             <th>Actions</th>
                         </tr>
@@ -130,6 +131,15 @@
                             <td class="fw-bold">{{ t.get_full_name|default:t.username }}</td>
                             <td>{{ t.email }}</td>
                             <td>{{ t.phone|default:'-' }}</td>
+                            <td>
+                                {% if t.teacher_assignments.all %}
+                                    {% for ta in t.teacher_assignments.all %}
+                                        <span class="badge bg-purple text-white mb-1">Batch {{ ta.batch.name }}</span>
+                                    {% endfor %}
+                                {% else %}
+                                    <span class="badge bg-secondary">Unassigned</span>
+                                {% endif %}
+                            </td>
                             <td><span class="badge bg-success">Active</span></td>
                             <td>
                                 <button class="btn btn-outline-primary btn-sm me-1" onclick="openEditUserModal('{{ t.id }}', '{{ t.get_full_name|escapejs }}', '{{ t.username|escapejs }}', '{{ t.email|escapejs }}', '{{ t.phone|default:''|escapejs }}', '{{ t.role|escapejs }}', '{{ t.is_approved|yesno:'true,false' }}')"><i class="fa-solid fa-pen-to-square"></i> Edit</button>

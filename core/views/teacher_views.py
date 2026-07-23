@@ -210,7 +210,27 @@ def teacher_exams(request):
             exam_id = request.POST.get('id')
             ex = get_object_or_404(Exam, id=exam_id, teacher=teacher)
             ex.title = request.POST.get('title', '').strip()
-            ex.total_marks = int(request.POST.get('total_marks', 100))
+            
+            questions_json = request.POST.get('questions_data')
+            if questions_json:
+                questions_data = json.loads(questions_json)
+                total_marks = sum(int(q.get('marks', 10)) for q in questions_data)
+                ex.total_marks = total_marks
+                
+                # Delete existing questions and recreate them
+                ex.questions.all().delete()
+                for q in questions_data:
+                    ExamQuestion.objects.create(
+                        exam=ex,
+                        question_text=q.get('question_text', ''),
+                        question_type=q.get('question_type', ExamQuestion.QuestionType.RADIO),
+                        marks=int(q.get('marks', 10)),
+                        options=q.get('options', []),
+                        correct_option=int(q.get('correct_option', 0)) if q.get('correct_option') is not None else None
+                    )
+            else:
+                ex.total_marks = int(request.POST.get('total_marks', 100))
+                
             scheduled_at = request.POST.get('scheduled_at')
             if scheduled_at:
                 ex.scheduled_at = scheduled_at

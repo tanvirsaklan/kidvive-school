@@ -246,7 +246,7 @@ def admin_users(request):
 
     search_query = request.GET.get('q', '').strip()
 
-    teachers = User.objects.filter(role=User.Role.TEACHER)
+    teachers = User.objects.filter(role=User.Role.TEACHER).prefetch_related('teacher_assignments__batch')
     students = StudentProfile.objects.select_related('user', 'course', 'batch').all()
     pending_users = User.objects.filter(is_approved=False).prefetch_related('student_profile__course')
 
@@ -352,7 +352,7 @@ def admin_academics(request):
     batches = Batch.objects.all()
     subjects = Subject.objects.all()
     teacher_assignments = TeacherAssignment.objects.select_related('teacher', 'course', 'batch', 'subject').all()
-    teachers = User.objects.filter(role=User.Role.TEACHER)
+    teachers = User.objects.filter(role=User.Role.TEACHER).prefetch_related('teacher_assignments__batch')
 
     context = {
         'classes': courses,

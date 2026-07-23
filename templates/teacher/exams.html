@@ -49,7 +49,21 @@
                             <td>{{ e.scheduled_at|date:"M d, Y h:i A" }}</td>
                             <td><strong>{{ e.total_marks }}</strong></td>
                             <td>
-                                <button class="btn btn-sm btn-outline-primary me-1" onclick="openEditTeacherExamModal('{{ e.id }}', '{{ e.title|escapejs }}', '{{ e.total_marks }}')">
+                                <script type="application/json" id="exam-questions-{{ e.id }}">
+                                    [
+                                        {% for q in e.questions.all %}
+                                            {
+                                                "id": "{{ q.id }}",
+                                                "question_text": "{{ q.question_text|escapejs }}",
+                                                "question_type": "{{ q.question_type }}",
+                                                "marks": {{ q.marks }},
+                                                "options": {{ q.options|safe }},
+                                                "correct_option": {% if q.correct_option is not None %}{{ q.correct_option }}{% else %}null{% endif %}
+                                            }{% if not forloop.last %},{% endif %}
+                                        {% endfor %}
+                                    ]
+                                </script>
+                                <button class="btn btn-sm btn-outline-primary me-1" onclick="openEditTeacherExamModal('{{ e.id }}', '{{ e.title|escapejs }}', '{{ e.scheduled_at|date:"Y-m-d\TH:i" }}', '{{ e.exam_type }}')">
                                     <i class="fa-solid fa-pen-to-square"></i> Edit
                                 </button>
                                 <a href="{% url 'teacher_exam_submissions' e.id %}" class="btn btn-sm btn-outline-success rounded-pill fw-semibold">
@@ -128,32 +142,42 @@
     </div>
 </div>
 
-<!-- Modal: Edit Teacher Exam -->
+<!-- Modal: Edit Teacher Exam (Google Form Style Editor) -->
 <div class="modal fade" id="editTeacherExamModal" tabindex="-1">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title fw-bold">Edit Exam Details</h5>
+                <h5 class="modal-title fw-bold"><i class="fa-solid fa-pen-to-square text-primary me-2"></i> Edit Exam</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
-            <form method="POST" action="{% url 'teacher_exams' %}" onsubmit="event.preventDefault(); submitFormAjax(this);">
+            <form id="editExamForm" method="POST" action="{% url 'teacher_exams' %}" onsubmit="prepareEditQuestionsData(event)">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="edit_exam">
                 <input type="hidden" name="id" id="edit_t_exam_id">
+                <input type="hidden" name="questions_data" id="edit_questions_data_input">
+
                 <div class="modal-body">
-                    <div class="mb-3">
-                        <label class="form-label fw-semibold">Exam Title *</label>
-                        <input type="text" name="title" id="edit_t_exam_title" class="form-control" required>
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Exam Title *</label>
+                            <input type="text" name="title" id="edit_t_exam_title" class="form-control" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Scheduled Date & Time</label>
+                            <input type="datetime-local" name="scheduled_at" id="edit_t_exam_scheduled" class="form-control">
+                        </div>
                     </div>
 
-                    <div class="mb-3">
-                        <label class="form-label fw-semibold">Total Marks *</label>
-                        <input type="number" name="total_marks" id="edit_t_exam_marks" class="form-control" required>
+                    <hr class="my-4">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h6 class="fw-bold mb-0 text-dark"><i class="fa-solid fa-list-ol text-primary me-2"></i> Exam Questions</h6>
+                        <button type="button" class="btn btn-sm btn-outline-primary fw-semibold" onclick="addEditQuestionCard()">
+                            <i class="fa-solid fa-plus me-1"></i> Add Question
+                        </button>
                     </div>
 
-                    <div class="mb-3">
-                        <label class="form-label fw-semibold">Scheduled Date & Time</label>
-                        <input type="datetime-local" name="scheduled_at" class="form-control">
+                    <div id="editQuestionsContainer">
+                        <!-- Dynamic Question Cards appended here -->
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -168,37 +192,35 @@
 
 {% block extra_js %}
 <script>
-    function openEditTeacherExamModal(id, title, marks) {
-        document.getElementById('edit_t_exam_id').value = id;
-        document.getElementById('edit_t_exam_title').value = title;
-        document.getElementById('edit_t_exam_marks').value = marks;
-        showModalById('editTeacherExamModal');
-    }
+    let editQuestionCounter = 0;
 
-    let questionCounter = 0;
-
-    function addQuestionCard() {
-        questionCounter++;
-        const examType = document.getElementById('exam_type_select').value;
+    function addQuestionCardToContainer(containerId, qData = null, examType = 'DAILY_QUICK') {
+        const counter = ++editQuestionCounter;
+        
+        const qText = qData ? qData.question_text : '';
+        const qType = qData ? qData.question_type : 'RADIO';
+        const qMarks = qData ? qData.marks : 10;
+        const options = qData && qData.options ? qData.options : ['', '', '', ''];
+        const correctOption = qData && qData.correct_option !== null ? qData.correct_option : 0;
         
         const qHtml = `
-            <div class="card mb-3 question-card border-2" id="qcard_${questionCounter}">
+            <div class="card mb-3 question-card border-2" id="qcard_${containerId}_${counter}">
                 <div class="card-body p-3">
                     <div class="d-flex justify-content-between align-items-center mb-2">
-                        <span class="fw-bold text-primary">Question #${questionCounter}</span>
-                        <button type="button" class="btn btn-sm btn-link text-danger p-0" onclick="document.getElementById('qcard_${questionCounter}').remove()">
+                        <span class="fw-bold text-primary">Question #${counter}</span>
+                        <button type="button" class="btn btn-sm btn-link text-danger p-0" onclick="document.getElementById('qcard_${containerId}_${counter}').remove()">
                             <i class="fa-solid fa-trash"></i> Remove
                         </button>
                     </div>
 
                     <div class="row g-2 mb-2">
                         <div class="col-md-8">
-                            <input type="text" class="form-control q-text" placeholder="Enter question text (latex formula supported)..." required>
+                            <input type="text" class="form-control q-text" placeholder="Enter question text (latex formula supported)..." value="${qText.replace(/"/g, '&quot;')}" required>
                         </div>
                         <div class="col-md-4">
-                            <select class="form-select q-type" onchange="toggleQTypeOptions(this, ${questionCounter})">
-                                <option value="RADIO">Radio (4 Choices)</option>
-                                ${examType === 'MONTHLY_RECAP' ? '<option value="FILE">PDF File Upload Answer</option>' : ''}
+                            <select class="form-select q-type" onchange="toggleQTypeOptionsForCard(this, '${containerId}', ${counter})">
+                                <option value="RADIO" ${qType === 'RADIO' ? 'selected' : ''}>Radio (4 Choices)</option>
+                                ${examType === 'MONTHLY_RECAP' ? `<option value="FILE" ${qType === 'FILE' ? 'selected' : ''}>PDF File Upload Answer</option>` : ''}
                             </select>
                         </div>
                     </div>
@@ -206,47 +228,61 @@
                     <div class="row g-2 mb-2">
                         <div class="col-md-4">
                             <label class="form-label small fw-semibold">Question Marks</label>
-                            <input type="number" class="form-control form-control-sm q-marks" value="10" min="1" required>
+                            <input type="number" class="form-control form-control-sm q-marks" value="${qMarks}" min="1" required>
                         </div>
                     </div>
 
-                    <div class="q-options-container" id="qoptions_${questionCounter}">
+                    <div class="q-options-container" id="qoptions_${containerId}_${counter}" style="display: ${qType === 'FILE' ? 'none' : 'block'};">
                         <label class="form-label small fw-semibold text-muted mb-1">Radio Options & Right Answer Selection:</label>
-                        ${[0, 1, 2, 3].map(i => `
-                            <div class="input-group input-group-sm mb-1">
-                                <div class="input-group-text bg-white">
-                                    <input class="form-check-input mt-0 q-correct" type="radio" name="correct_${questionCounter}" value="${i}" ${i === 0 ? 'checked' : ''}>
+                        ${[0, 1, 2, 3].map(i => {
+                            const optVal = options[i] || '';
+                            const isChecked = correctOption === i ? 'checked' : '';
+                            const isReq = qType === 'RADIO' ? 'required' : '';
+                            return `
+                                <div class="input-group input-group-sm mb-1">
+                                    <div class="input-group-text bg-white">
+                                        <input class="form-check-input mt-0 q-correct" type="radio" name="correct_${containerId}_${counter}" value="${i}" ${isChecked}>
+                                    </div>
+                                    <input type="text" class="form-control q-opt-text" placeholder="Option ${i + 1} text..." value="${optVal.replace(/"/g, '&quot;')}" ${isReq}>
                                 </div>
-                                <input type="text" class="form-control q-opt-text" placeholder="Option ${i + 1} text..." required>
-                            </div>
-                        `).join('')}
+                            `;
+                        }).join('')}
                     </div>
                 </div>
             </div>
         `;
-        document.getElementById('questionsContainer').insertAdjacentHTML('beforeend', qHtml);
+        document.getElementById(containerId).insertAdjacentHTML('beforeend', qHtml);
     }
 
-    function toggleQTypeOptions(selectEl, qId) {
-        const optContainer = document.getElementById(`qoptions_${qId}`);
+    function toggleQTypeOptionsForCard(selectEl, containerId, counter) {
+        const optContainer = document.getElementById(`qoptions_${containerId}_${counter}`);
+        const inputs = optContainer.querySelectorAll('.q-opt-text');
         if (selectEl.value === 'FILE') {
             optContainer.style.display = 'none';
+            inputs.forEach(inp => inp.removeAttribute('required'));
         } else {
             optContainer.style.display = 'block';
+            inputs.forEach(inp => inp.setAttribute('required', ''));
         }
+    }
+
+    function addCreateQuestionCard() {
+        const examType = document.getElementById('exam_type_select').value;
+        addQuestionCardToContainer('questionsContainer', null, examType);
     }
 
     function toggleExamTypeRules() {
         document.getElementById('questionsContainer').innerHTML = '';
-        addQuestionCard();
+        addCreateQuestionCard();
     }
 
     function prepareQuestionsData(event) {
         event.preventDefault();
-        const cards = document.querySelectorAll('.question-card');
+        const container = document.getElementById('questionsContainer');
+        const cards = container.querySelectorAll('.question-card');
         const questionsList = [];
 
-        cards.forEach((card, idx) => {
+        cards.forEach((card) => {
             const qText = card.querySelector('.q-text').value.trim();
             const qType = card.querySelector('.q-type').value;
             const qMarks = card.querySelector('.q-marks').value;
@@ -274,8 +310,79 @@
         submitFormAjax(document.getElementById('createExamForm'));
     }
 
+    function openEditTeacherExamModal(id, title, scheduledAt, examType) {
+        document.getElementById('edit_t_exam_id').value = id;
+        document.getElementById('edit_t_exam_title').value = title;
+        document.getElementById('edit_t_exam_scheduled').value = scheduledAt;
+        
+        const container = document.getElementById('editQuestionsContainer');
+        container.innerHTML = '';
+        
+        const scriptEl = document.getElementById(`exam-questions-${id}`);
+        if (scriptEl) {
+            try {
+                const questions = JSON.parse(scriptEl.textContent);
+                if (questions.length > 0) {
+                    questions.forEach(q => {
+                        addQuestionCardToContainer('editQuestionsContainer', q, examType);
+                    });
+                } else {
+                    addQuestionCardToContainer('editQuestionsContainer', null, examType);
+                }
+            } catch (e) {
+                console.error(e);
+                addQuestionCardToContainer('editQuestionsContainer', null, examType);
+            }
+        } else {
+            addQuestionCardToContainer('editQuestionsContainer', null, examType);
+        }
+        
+        container.dataset.examType = examType;
+        showModalById('editTeacherExamModal');
+    }
+
+    function addEditQuestionCard() {
+        const container = document.getElementById('editQuestionsContainer');
+        const examType = container.dataset.examType || 'DAILY_QUICK';
+        addQuestionCardToContainer('editQuestionsContainer', null, examType);
+    }
+
+    function prepareEditQuestionsData(event) {
+        event.preventDefault();
+        const container = document.getElementById('editQuestionsContainer');
+        const cards = container.querySelectorAll('.question-card');
+        const questionsList = [];
+
+        cards.forEach((card) => {
+            const qText = card.querySelector('.q-text').value.trim();
+            const qType = card.querySelector('.q-type').value;
+            const qMarks = card.querySelector('.q-marks').value;
+            
+            let options = [];
+            let correctOption = null;
+
+            if (qType === 'RADIO') {
+                const optInputs = card.querySelectorAll('.q-opt-text');
+                options = Array.from(optInputs).map(inp => inp.value.trim());
+                const correctRadio = card.querySelector('.q-correct:checked');
+                correctOption = correctRadio ? parseInt(correctRadio.value) : 0;
+            }
+
+            questionsList.push({
+                question_text: qText,
+                question_type: qType,
+                marks: parseInt(qMarks),
+                options: options,
+                correct_option: correctOption
+            });
+        });
+
+        document.getElementById('edit_questions_data_input').value = JSON.stringify(questionsList);
+        submitFormAjax(document.getElementById('editExamForm'));
+    }
+
     document.addEventListener('DOMContentLoaded', function() {
-        addQuestionCard();
+        addCreateQuestionCard();
     });
 </script>
 {% endblock %}

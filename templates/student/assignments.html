@@ -60,8 +60,8 @@
                                         View Details Marks
                                     </button>
                                     {% if item.status == 'PENDING' %}
-                                        <button class="btn btn-sm btn-warning text-dark fw-semibold" onclick="openSubmitAssignmentModal('{{ item.obj.id }}', '{{ item.obj.title|escapejs }}')">
-                                            Attempt / Submit
+                                        <button class="btn btn-sm btn-warning text-dark fw-semibold" onclick="openSubmitAssignmentModal('{{ item.obj.id }}', '{{ item.obj.title|escapejs }}', '{{ item.obj.question_text|escapejs }}')">
+                                            View and Submit
                                         </button>
                                     {% endif %}
                                 {% endif %}
@@ -90,6 +90,10 @@
             <form id="asgnSubmitForm" method="POST" action="" enctype="multipart/form-data" onsubmit="event.preventDefault(); submitFormAjax(this);">
                 {% csrf_token %}
                 <div class="modal-body">
+                    <div class="mb-3 p-3 bg-light rounded-3 border">
+                        <label class="fw-semibold text-dark mb-1">Assignment Question / Instructions:</label>
+                        <p class="mb-0 text-muted" id="asgn_question_display" style="white-space: pre-wrap;"></p>
+                    </div>
                     <div class="mb-3">
                         <label class="form-label fw-semibold">Upload PDF File (Only 1 PDF allowed) *</label>
                         <input type="file" name="assignment_file" class="form-control" accept="application/pdf" required>
@@ -129,8 +133,9 @@
 
 {% block extra_js %}
 <script>
-    function openSubmitAssignmentModal(asgnId, title) {
+    function openSubmitAssignmentModal(asgnId, title, questionText) {
         document.getElementById('asgn_modal_title').innerText = `Submit PDF for "${title}"`;
+        document.getElementById('asgn_question_display').innerText = questionText;
         document.getElementById('asgnSubmitForm').action = `/student/assignment/${asgnId}/submit/`;
         showModalById('submitAssignmentModal');
     }

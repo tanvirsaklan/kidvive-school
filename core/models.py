@@ -267,11 +267,16 @@ class RecordedVideo(models.Model):
 def get_student_ranking_metrics(student_profile):
     """
     Calculates Ranking of a student in a course+batch combination:
-    Ranking Score = (overall percentage average score of that student) * (attendance percentage / 100)
-    Returns: dict with 'rank', 'overall_score', 'attendance_perc', 'rank_score', 'total_students'
+    FSS (FunLearn Success Score) is calculated based on:
+    - Attendance (20%)
+    - Homework (20%)
+    - Daily Quiz (26.67%)
+    - Monthly Mock Test (33.33%)
+    (Weights scaled to 100% of available components)
+    Returns: dict with 'rank', 'overall_score' (FSS), 'academic_avg', 'attendance_perc', 'rank_score' (FSS), 'total_students'
     """
     if not student_profile or not student_profile.course or not student_profile.batch:
-        return {'rank': '-', 'overall_score': 0.0, 'attendance_perc': 100.0, 'rank_score': 0.0, 'total_students': 0}
+        return {'rank': '-', 'overall_score': 0.0, 'academic_avg': 0.0, 'attendance_perc': 100.0, 'rank_score': 0.0, 'total_students': 0}
 
     course = student_profile.course
     batch = student_profile.batch
@@ -280,11 +285,21 @@ def get_student_ranking_metrics(student_profile):
     scores_list = []
 
     for peer in peers:
-        # Calculate Average Exam Score %
-        exam_avg = ExamSubmission.objects.filter(
+        # Calculate Average Daily Quiz Score %
+        daily_quiz_avg = ExamSubmission.objects.filter(
             student=peer,
             exam__course=course,
             exam__batch=batch,
+            exam__exam_type=Exam.ExamType.DAILY_QUICK,
+            is_published=True
+        ).aggregate(Avg('percentage'))['percentage__avg']
+
+        # Calculate Average Monthly Recap Score %
+        monthly_mock_avg = ExamSubmission.objects.filter(
+            student=peer,
+            exam__course=course,
+            exam__batch=batch,
+            exam__exam_type=Exam.ExamType.MONTHLY_RECAP,
             is_published=True
         ).aggregate(Avg('percentage'))['percentage__avg']
 
@@ -304,16 +319,6 @@ def get_student_ranking_metrics(student_profile):
                 asgn_count += 1
         asgn_avg = (asgn_perc_sum / asgn_count) if asgn_count > 0 else None
 
-        # Combine Overall Score %
-        if exam_avg is not None and asgn_avg is not None:
-            overall_score = (exam_avg + asgn_avg) / 2.0
-        elif exam_avg is not None:
-            overall_score = float(exam_avg)
-        elif asgn_avg is not None:
-            overall_score = float(asgn_avg)
-        else:
-            overall_score = 0.0
-
         # Calculate Attendance % based on total live classes scheduled for this course & batch
         total_live_classes = LiveClass.objects.filter(course=course, batch=batch).count()
         present_att = Attendance.objects.filter(
@@ -324,25 +329,49 @@ def get_student_ranking_metrics(student_profile):
         ).count()
         att_perc = (present_att / total_live_classes * 100.0) if total_live_classes > 0 else 100.0
 
-        # Formula: (Overall percentage average score) * (Attendance percentage / 100.0)
-        rank_score = round(overall_score * (att_perc / 100.0), 2)
+        # Calculate FSS Score (Weights: Attendance: 15, Homework: 15, Daily Quiz: 20, Monthly Mock: 25)
+        # Scaled weights (proportional to 100%):
+        # Attendance: 20%, Homework: 20%, Daily Quiz: 26.67%, Monthly Mock: 33.33%
+        components = []
+        components.append((20.0, float(att_perc)))
+        if asgn_avg is not None:
+            components.append((20.0, float(asgn_avg)))
+        if daily_quiz_avg is not None:
+            components.append((26.67, float(daily_quiz_avg)))
+        if monthly_mock_avg is not None:
+            components.append((33.33, float(monthly_mock_avg)))
+
+        total_weight = sum(c[0] for c in components)
+        fss = sum((c[0] / total_weight) * c[1] for c in components) if total_weight > 0 else 0.0
+
+        # Calculate unweighted Academic Average Score %
+        grades = []
+        if asgn_avg is not None:
+            grades.append(float(asgn_avg))
+        if daily_quiz_avg is not None:
+            grades.append(float(daily_quiz_avg))
+        if monthly_mock_avg is not None:
+            grades.append(float(monthly_mock_avg))
+        academic_avg = sum(grades) / len(grades) if grades else 0.0
 
         scores_list.append({
             'student_id': peer.id,
-            'overall_score': round(overall_score, 1),
+            'overall_score': round(fss, 1),
+            'academic_avg': round(academic_avg, 1),
             'attendance_perc': round(att_perc, 1),
-            'rank_score': rank_score
+            'rank_score': round(fss, 2)
         })
 
-    # Sort students descending by rank_score
+    # Sort students descending by rank_score (FSS)
     scores_list.sort(key=lambda x: x['rank_score'], reverse=True)
 
-    current_metrics = {'rank': '-', 'overall_score': 0.0, 'attendance_perc': 100.0, 'rank_score': 0.0, 'total_students': len(peers)}
+    current_metrics = {'rank': '-', 'overall_score': 0.0, 'academic_avg': 0.0, 'attendance_perc': 100.0, 'rank_score': 0.0, 'total_students': len(peers)}
     for index, item in enumerate(scores_list):
         if item['student_id'] == student_profile.id:
             current_metrics = {
                 'rank': index + 1,
                 'overall_score': item['overall_score'],
+                'academic_avg': item['academic_avg'],
                 'attendance_perc': item['attendance_perc'],
                 'rank_score': item['rank_score'],
                 'total_students': len(peers)

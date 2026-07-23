@@ -9,3 +9,4 @@ implementation_plan.md
 .env
 **/__pycache__
 **/migrations
+**/evaluation_brainstorming.md

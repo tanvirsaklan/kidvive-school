@@ -31,6 +31,7 @@
 
     <form method="POST" action="{% url 'teacher_grade_exam_submission' submission.id %}" onsubmit="event.preventDefault(); submitFormAjax(this);">
         {% csrf_token %}
+        <input type="hidden" id="publish_input" name="publish" value="false">
 
         <div class="row g-4">
             <div class="col-lg-8">
@@ -100,10 +101,10 @@
                         </div>
 
                         {% if not submission.is_published %}
-                            <button type="submit" name="publish" value="false" class="btn btn-outline-primary w-100 mb-2 py-2 fw-semibold">
+                            <button type="submit" onclick="document.getElementById('publish_input').value='false';" class="btn btn-outline-primary w-100 mb-2 py-2 fw-semibold">
                                 <i class="fa-solid fa-floppy-disk me-1"></i> Save Draft Evaluation
                             </button>
-                            <button type="submit" name="publish" value="true" class="btn btn-success-custom w-100 py-2.5 fw-semibold" onclick="return confirm('Are you sure you want to publish? Once published, marks CANNOT be edited!')">
+                            <button type="submit" onclick="if(confirm('Are you sure you want to publish? Once published, marks CANNOT be edited!')) { document.getElementById('publish_input').value='true'; } else { return false; }" class="btn btn-success-custom w-100 py-2.5 fw-semibold">
                                 <i class="fa-solid fa-paper-plane me-1"></i> Publish Marks & Lock
                             </button>
                         {% else %}
