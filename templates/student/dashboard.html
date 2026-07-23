@@ -12,7 +12,7 @@
             <p class="text-muted mb-0">
                 Course: <span class="badge bg-indigo text-dark font-normal fs-6">{{ student_profile.course.name|default:'Unassigned' }}</span>
                 Batch: <span class="badge bg-indigo text-dark font-normal fs-6">{{ student_profile.batch.name|default:'Unassigned' }}</span>
-                <span class="badge bg-warning text-dark fs-6 ms-2 shadow-sm" title="Rank Score = FunLearn Success Score (FSS)">
+                <span class="badge bg-warning text-dark fs-6 ms-2 shadow-sm" title="Rank Score = Success Score (SS)">
                     <i class="fa-solid fa-trophy text-dark me-1"></i> Rank #{{ ranking_metrics.rank }} of {{ ranking_metrics.total_students }} (Score: {{ ranking_metrics.rank_score }})
                 </span> | 
                 Welcome back, <strong>{{ user.get_full_name|default:user.username }}</strong>
@@ -27,12 +27,21 @@
             <div class="card-custom h-100 border-start border-4 border-primary">
                 <div class="card-body-custom">
                     <div class="d-flex justify-content-between align-items-start mb-2">
-                        <span class="badge bg-primary">Upcoming Live Class</span>
+                        <span class="badge bg-primary">Upcoming Live Classes</span>
                         <i class="fa-solid fa-video text-primary fs-4"></i>
                     </div>
-                    {% if next_live_class %}
-                        <h6 class="fw-bold text-dark mb-1 text-truncate" title="{{ next_live_class.title }}">{{ next_live_class.title }}</h6>
-                        <p class="small text-muted mb-2"><i class="fa-regular fa-clock me-1"></i>{{ next_live_class.scheduled_at|date:"M d, h:i A" }}</p>
+                    {% if upcoming_live_classes %}
+                        <div class="upcoming-classes-list mt-2">
+                            {% for lc in upcoming_live_classes %}
+                                <div class="mb-2 pb-2 border-bottom border-light">
+                                    <h6 class="fw-bold text-dark mb-0 text-truncate" title="{{ lc.title }}" style="font-size: 0.9rem;">{{ lc.title }}</h6>
+                                    <p class="small text-muted mb-1" style="font-size: 0.75rem;"><i class="fa-regular fa-clock me-1"></i>{{ lc.scheduled_at|date:"M d, h:i A" }}</p>
+                                    {% if lc.status == 'IN_PROGRESS' %}
+                                        <a href="{{ lc.meeting_link }}" target="_blank" class="badge bg-success text-white py-1 px-2 border-0 text-decoration-none" style="font-size: 0.7rem;">Join Live Now</a>
+                                    {% endif %}
+                                </div>
+                            {% endfor %}
+                        </div>
                         <a href="{% url 'student_live_classes' %}" class="btn btn-sm btn-outline-primary w-100 mt-2">Go to Live Classes</a>
                     {% else %}
                         <p class="text-muted small mb-0 mt-3">No upcoming live classes scheduled.</p>

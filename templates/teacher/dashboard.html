@@ -43,6 +43,51 @@
         </div>
     </div>
 
+    <!-- Un-evaluated Submissions Section -->
+    <div class="card-custom mb-4 border-start border-4 border-warning">
+        <div class="card-header-custom bg-light">
+            <span><i class="fa-solid fa-triangle-exclamation text-warning me-2"></i> Pending Evaluations (Un-evaluated)</span>
+        </div>
+        <div class="card-body-custom p-0">
+            <div class="row g-0">
+                <!-- Assignments pending evaluation -->
+                <div class="col-md-6 border-end">
+                    <div class="p-3 bg-light border-bottom fw-bold"><i class="fa-solid fa-file-pen text-warning me-2"></i> Assignments ({{ unevaluated_assignments|length }})</div>
+                    <ul class="list-group list-group-flush">
+                        {% for sub in unevaluated_assignments %}
+                        <li class="list-group-item py-2.5 d-flex justify-content-between align-items-center">
+                            <div>
+                                <span class="fw-semibold text-dark">{{ sub.student.user.get_full_name|default:sub.student.user.username }}</span>
+                                <small class="text-muted d-block">Assignment: {{ sub.assignment.title }} ({{ sub.assignment.course.name }} - {{ sub.assignment.subject.name }})</small>
+                            </div>
+                            <a href="{% url 'teacher_assignments' %}?assignment_id={{ sub.assignment.id }}" class="btn btn-sm btn-outline-warning text-dark"><i class="fa-solid fa-marker"></i> Grade</a>
+                        </li>
+                        {% empty %}
+                        <li class="list-group-item text-center text-muted py-3">All assignment submissions evaluated!</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+                <!-- Exams/Quizzes pending evaluation -->
+                <div class="col-md-6">
+                    <div class="p-3 bg-light border-bottom fw-bold"><i class="fa-solid fa-file-signature text-warning me-2"></i> Exams / Monthly Recap ({{ unevaluated_exams|length }})</div>
+                    <ul class="list-group list-group-flush">
+                        {% for sub in unevaluated_exams %}
+                        <li class="list-group-item py-2.5 d-flex justify-content-between align-items-center">
+                            <div>
+                                <span class="fw-semibold text-dark">{{ sub.student.user.get_full_name|default:sub.student.user.username }}</span>
+                                <small class="text-muted d-block">Exam: {{ sub.exam.title }} ({{ sub.exam.course.name }} - {{ sub.exam.subject.name }})</small>
+                            </div>
+                            <a href="{% url 'teacher_grade_exam_submission' sub.id %}" class="btn btn-sm btn-outline-warning text-dark"><i class="fa-solid fa-marker"></i> Grade</a>
+                        </li>
+                        {% empty %}
+                        <li class="list-group-item text-center text-muted py-3">All exam submissions evaluated!</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Overview Grid -->
     <div class="row g-4">
         <!-- Live Classes -->

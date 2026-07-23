@@ -32,11 +32,23 @@ def teacher_dashboard(request):
     recent_assignments = Assignment.objects.filter(teacher=teacher).order_by('-created_at')[:5]
     recent_exams = Exam.objects.filter(teacher=teacher).order_by('-created_at')[:5]
 
+    unevaluated_assignments = AssignmentSubmission.objects.filter(
+        assignment__teacher=teacher,
+        status=AssignmentSubmission.Status.SUBMITTED
+    ).select_related('assignment', 'student__user').order_by('submitted_at')
+
+    unevaluated_exams = ExamSubmission.objects.filter(
+        exam__teacher=teacher,
+        status=ExamSubmission.Status.SUBMITTED
+    ).select_related('exam', 'student__user').order_by('submitted_at')
+
     context = {
         'teacher_assignments': assignments,
         'live_classes': live_classes,
         'recent_assignments': recent_assignments,
         'recent_exams': recent_exams,
+        'unevaluated_assignments': unevaluated_assignments,
+        'unevaluated_exams': unevaluated_exams,
     }
     return render(request, 'teacher/dashboard.html', context)
 
@@ -67,6 +79,9 @@ def teacher_live_classes(request):
             scheduled_at = request.POST.get('scheduled_at')
             if scheduled_at:
                 lc.scheduled_at = scheduled_at
+            status = request.POST.get('status')
+            if status in LiveClass.Status.values:
+                lc.status = status
             lc.save()
             msg = "Live class updated successfully."
             if is_ajax(request):
@@ -231,6 +246,12 @@ def teacher_exams(request):
             else:
                 ex.total_marks = int(request.POST.get('total_marks', 100))
                 
+            weekly_subtype = request.POST.get('weekly_subtype')
+            if weekly_subtype:
+                ex.weekly_subtype = weekly_subtype
+            else:
+                ex.weekly_subtype = None
+
             scheduled_at = request.POST.get('scheduled_at')
             if scheduled_at:
                 ex.scheduled_at = scheduled_at
@@ -243,22 +264,24 @@ def teacher_exams(request):
         else:
             title = request.POST.get('title', '').strip()
             exam_type = request.POST.get('exam_type', Exam.ExamType.DAILY_QUICK)
+            weekly_subtype = request.POST.get('weekly_subtype')
             assignment_pair = request.POST.get('assignment_pair') # format: "course_id:batch_id:subject_id"
             scheduled_at = request.POST.get('scheduled_at')
             questions_json = request.POST.get('questions_data')
-
+ 
             if title and assignment_pair and questions_json:
                 c_id, b_id, sub_id = map(int, assignment_pair.split(':'))
                 course = get_object_or_404(Course, id=c_id)
                 batch = get_object_or_404(Batch, id=b_id)
                 sub = get_object_or_404(Subject, id=sub_id)
-
+ 
                 questions_data = json.loads(questions_json)
                 total_marks = sum(int(q.get('marks', 10)) for q in questions_data)
-
+ 
                 exam = Exam.objects.create(
                     title=title,
                     exam_type=exam_type,
+                    weekly_subtype=weekly_subtype if exam_type == Exam.ExamType.WEEKLY_QUIZ else None,
                     course=course,
                     batch=batch,
                     subject=sub,
@@ -266,7 +289,7 @@ def teacher_exams(request):
                     scheduled_at=scheduled_at or timezone.now(),
                     total_marks=total_marks
                 )
-
+ 
                 for q in questions_data:
                     ExamQuestion.objects.create(
                         exam=exam,
@@ -276,7 +299,7 @@ def teacher_exams(request):
                         options=q.get('options', []),
                         correct_option=int(q.get('correct_option', 0)) if q.get('correct_option') is not None else None
                     )
-
+ 
                 msg = f"{exam.get_exam_type_display()} created successfully."
                 if is_ajax(request):
                     return JsonResponse({'success': True, 'message': msg})

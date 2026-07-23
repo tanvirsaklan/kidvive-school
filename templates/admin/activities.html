@@ -27,6 +27,7 @@
                             <th>Teacher</th>
                             <th>Scheduled At</th>
                             <th>Meeting Link</th>
+                            <th>Status</th>
                             <th>Actions</th>
                         </tr>
                     </thead>
@@ -39,8 +40,21 @@
                             <td>{{ lc.scheduled_at|date:"M d, Y h:i A" }}</td>
                             <td><a href="{{ lc.meeting_link }}" target="_blank" class="small text-truncate d-inline-block" style="max-width: 150px;">{{ lc.meeting_link }}</a></td>
                             <td>
-                                <button class="btn btn-outline-info btn-sm me-1" onclick="openActivityViewModal('Live Class: {{ lc.title|escapejs }}', 'Teacher: {{ lc.teacher.get_full_name|default:lc.teacher.username|escapejs }}\nCourse: {{ lc.course.name|escapejs }} Batch: {{ lc.batch.name|escapejs }}\nScheduled: {{ lc.scheduled_at|date:"M d, Y h:i A" }}\nDescription: {{ lc.description|escapejs }}')"><i class="fa-solid fa-eye"></i> View</button>
-                                <button class="btn btn-outline-primary btn-sm me-1" onclick="openEditLiveClassModal('{{ lc.id }}', '{{ lc.title|escapejs }}', '{{ lc.meeting_link|escapejs }}', '{{ lc.description|escapejs }}')"><i class="fa-solid fa-pen-to-square"></i> Edit</button>
+                                {% if lc.status == 'SCHEDULED' %}
+                                    <span class="badge bg-primary">Scheduled</span>
+                                {% elif lc.status == 'CANCELLED' %}
+                                    <span class="badge bg-danger">Cancelled</span>
+                                {% elif lc.status == 'IN_PROGRESS' %}
+                                    <span class="badge bg-success">Live/In-Progress</span>
+                                {% elif lc.status == 'COMPLETED' %}
+                                    <span class="badge bg-secondary">Completed</span>
+                                {% else %}
+                                    <span class="badge bg-secondary">{{ lc.get_status_display }}</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <button class="btn btn-outline-info btn-sm me-1" onclick="openActivityViewModal('Live Class: {{ lc.title|escapejs }}', 'Teacher: {{ lc.teacher.get_full_name|default:lc.teacher.username|escapejs }}\nCourse: {{ lc.course.name|escapejs }} Batch: {{ lc.batch.name|escapejs }}\nScheduled: {{ lc.scheduled_at|date:"M d, Y h:i A" }}\nDescription: {{ lc.description|escapejs }}\nStatus: {{ lc.get_status_display }}')"><i class="fa-solid fa-eye"></i> View</button>
+                                <button class="btn btn-outline-primary btn-sm me-1" onclick="openEditLiveClassModal('{{ lc.id }}', '{{ lc.title|escapejs }}', '{{ lc.meeting_link|escapejs }}', '{{ lc.description|escapejs }}', '{{ lc.status }}')"><i class="fa-solid fa-pen-to-square"></i> Edit</button>
                                 <form method="POST" action="{% url 'admin_activities' %}" class="d-inline" onsubmit="event.preventDefault(); if(confirm('Delete live class?')) submitFormAjax(this);">
                                     {% csrf_token %}
                                     <input type="hidden" name="action" value="delete_live_class">
@@ -172,6 +186,15 @@
                     <div class="mb-3"><label class="form-label fw-semibold">Title *</label><input type="text" name="title" id="edit_lc_title" class="form-control" required></div>
                     <div class="mb-3"><label class="form-label fw-semibold">Meeting URL *</label><input type="url" name="meeting_link" id="edit_lc_link" class="form-control" required></div>
                     <div class="mb-3"><label class="form-label fw-semibold">Scheduled Date & Time</label><input type="datetime-local" name="scheduled_at" class="form-control"></div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Status *</label>
+                        <select name="status" id="edit_lc_status" class="form-select" required>
+                            <option value="SCHEDULED">Scheduled</option>
+                            <option value="CANCELLED">Cancelled</option>
+                            <option value="IN_PROGRESS">In-Progress</option>
+                            <option value="COMPLETED">Completed</option>
+                        </select>
+                    </div>
                     <div class="mb-3"><label class="form-label fw-semibold">Description</label><textarea name="description" id="edit_lc_desc" class="form-control" rows="2"></textarea></div>
                 </div>
                 <div class="modal-footer"><button type="submit" class="btn btn-primary-custom">Save Changes</button></div>
@@ -231,11 +254,12 @@
 
 {% block extra_js %}
 <script>
-    function openEditLiveClassModal(id, title, link, desc) {
+    function openEditLiveClassModal(id, title, link, desc, status) {
         document.getElementById('edit_lc_id').value = id;
         document.getElementById('edit_lc_title').value = title;
         document.getElementById('edit_lc_link').value = link;
         document.getElementById('edit_lc_desc').value = desc;
+        document.getElementById('edit_lc_status').value = status;
         showModalById('editLiveClassModal');
     }
 

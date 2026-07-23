@@ -40,8 +40,11 @@
                         <tr>
                             <td class="fw-bold">{{ e.title }}</td>
                             <td>
-                                <span class="badge {% if e.exam_type == 'DAILY_QUICK' %}bg-primary{% else %}bg-purple{% endif %}">
+                                <span class="badge {% if e.exam_type == 'DAILY_QUICK' %}bg-primary{% elif e.exam_type == 'WEEKLY_QUIZ' %}bg-warning text-dark{% else %}bg-purple{% endif %}">
                                     {{ e.get_exam_type_display }}
+                                    {% if e.exam_type == 'WEEKLY_QUIZ' and e.weekly_subtype %}
+                                        ({{ e.get_weekly_subtype_display }})
+                                    {% endif %}
                                 </span>
                             </td>
                             <td><span class="badge bg-secondary">{{ e.subject.name }}</span></td>
@@ -67,7 +70,10 @@
                                         {% endfor %}
                                     ]
                                 </script>
-                                <button class="btn btn-sm btn-outline-primary me-1" onclick="openEditTeacherExamModal('{{ e.id }}', '{{ e.title|escapejs }}', '{{ e.scheduled_at|date:"Y-m-d\TH:i" }}', '{{ e.exam_type }}')">
+                                <a href="{% url 'teacher_exam_submissions' e.id %}" class="btn btn-sm btn-outline-success me-1">
+                                    <i class="fa-solid fa-list-check me-1"></i> Grade submissions
+                                </a>
+                                <button class="btn btn-sm btn-outline-primary me-1" onclick="openEditTeacherExamModal('{{ e.id }}', '{{ e.title|escapejs }}', '{{ e.scheduled_at|date:"Y-m-d\TH:i" }}', '{{ e.exam_type }}', '{{ e.weekly_subtype|default:'' }}')">
                                     <i class="fa-solid fa-pen-to-square"></i> Edit
                                 </button>
                                 <a href="{% url 'teacher_exam_submissions' e.id %}" class="btn btn-sm btn-outline-success rounded-pill fw-semibold">
@@ -103,7 +109,16 @@
                             <label class="form-label fw-semibold">Exam Type *</label>
                             <select name="exam_type" id="exam_type_select" class="form-select" onchange="toggleExamTypeRules()" required>
                                 <option value="DAILY_QUICK">Daily Quick Test (Text MCQ Only)</option>
+                                <option value="WEEKLY_QUIZ">Weekly Quiz Test (MCQ Only)</option>
                                 <option value="MONTHLY_RECAP">Monthly Recap Test (MCQ + File Upload)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6" id="weekly_subtype_container" style="display: none;">
+                            <label class="form-label fw-semibold">Weekly Subtype *</label>
+                            <select name="weekly_subtype" id="weekly_subtype_select" class="form-select">
+                                <option value="" disabled selected>-- Choose Weekly Subtype --</option>
+                                <option value="RECAP_4_DAY">4-day Recap</option>
+                                <option value="RECAP_7_DAY">7-day Recap</option>
                             </select>
                         </div>
                         <div class="col-md-6">
@@ -169,6 +184,14 @@
                         <div class="col-md-6">
                             <label class="form-label fw-semibold">Scheduled Date & Time</label>
                             <input type="datetime-local" name="scheduled_at" id="edit_t_exam_scheduled" class="form-control">
+                        </div>
+                        <div class="col-md-6" id="edit_weekly_subtype_container" style="display: none;">
+                            <label class="form-label fw-semibold">Weekly Subtype *</label>
+                            <select name="weekly_subtype" id="edit_weekly_subtype_select" class="form-select">
+                                <option value="" disabled>-- Choose Weekly Subtype --</option>
+                                <option value="RECAP_4_DAY">4-day Recap</option>
+                                <option value="RECAP_7_DAY">7-day Recap</option>
+                            </select>
                         </div>
                     </div>
 
@@ -280,6 +303,19 @@
     }
 
     function toggleExamTypeRules() {
+        const examType = document.getElementById('exam_type_select').value;
+        const subContainer = document.getElementById('weekly_subtype_container');
+        const subSelect = document.getElementById('weekly_subtype_select');
+        
+        if (examType === 'WEEKLY_QUIZ') {
+            subContainer.style.display = 'block';
+            subSelect.setAttribute('required', '');
+        } else {
+            subContainer.style.display = 'none';
+            subSelect.value = '';
+            subSelect.removeAttribute('required');
+        }
+
         document.getElementById('questionsContainer').innerHTML = '';
         addCreateQuestionCard();
     }
@@ -318,11 +354,23 @@
         submitFormAjax(document.getElementById('createExamForm'));
     }
 
-    function openEditTeacherExamModal(id, title, scheduledAt, examType) {
+    function openEditTeacherExamModal(id, title, scheduledAt, examType, weeklySubtype) {
         document.getElementById('edit_t_exam_id').value = id;
         document.getElementById('edit_t_exam_title').value = title;
         document.getElementById('edit_t_exam_scheduled').value = scheduledAt;
         
+        const subContainer = document.getElementById('edit_weekly_subtype_container');
+        const subSelect = document.getElementById('edit_weekly_subtype_select');
+        if (examType === 'WEEKLY_QUIZ') {
+            subContainer.style.display = 'block';
+            subSelect.value = weeklySubtype;
+            subSelect.setAttribute('required', '');
+        } else {
+            subContainer.style.display = 'none';
+            subSelect.value = '';
+            subSelect.removeAttribute('required');
+        }
+
         const container = document.getElementById('editQuestionsContainer');
         container.innerHTML = '';
         

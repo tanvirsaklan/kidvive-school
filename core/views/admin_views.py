@@ -378,6 +378,9 @@ def admin_activities(request):
             scheduled_at = request.POST.get('scheduled_at')
             if scheduled_at:
                 lc.scheduled_at = scheduled_at
+            status = request.POST.get('status')
+            if status in LiveClass.Status.values:
+                lc.status = status
             lc.save()
             msg = "Live class updated successfully."
 

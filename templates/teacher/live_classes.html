@@ -53,17 +53,23 @@
                                 </a>
                             </td>
                             <td>
-                                {% if lc.is_active_now %}
-                                    <span class="badge bg-success">Live Now</span>
+                                {% if lc.status == 'SCHEDULED' %}
+                                    <span class="badge bg-primary">Scheduled</span>
+                                {% elif lc.status == 'CANCELLED' %}
+                                    <span class="badge bg-danger">Cancelled</span>
+                                {% elif lc.status == 'IN_PROGRESS' %}
+                                    <span class="badge bg-success">Live/In-Progress</span>
+                                {% elif lc.status == 'COMPLETED' %}
+                                    <span class="badge bg-secondary">Completed</span>
                                 {% else %}
-                                    <span class="badge bg-secondary">Scheduled</span>
+                                    <span class="badge bg-secondary">{{ lc.get_status_display }}</span>
                                 {% endif %}
                             </td>
                             <td>
                                 <a href="{% url 'teacher_attendance_sheet' %}?course_id={{ lc.course.id }}&batch_id={{ lc.batch.id }}&live_class_id={{ lc.id }}" class="btn btn-sm btn-info text-white me-1">
                                     <i class="fa-solid fa-clipboard-user me-1"></i> Attendance Sheet
                                 </a>
-                                <button class="btn btn-sm btn-outline-primary me-1" onclick="openEditTeacherLiveClassModal('{{ lc.id }}', '{{ lc.title|escapejs }}', '{{ lc.meeting_link|escapejs }}', '{{ lc.description|escapejs }}')">
+                                <button class="btn btn-sm btn-outline-primary me-1" onclick="openEditTeacherLiveClassModal('{{ lc.id }}', '{{ lc.title|escapejs }}', '{{ lc.meeting_link|escapejs }}', '{{ lc.description|escapejs }}', '{{ lc.status }}')">
                                     <i class="fa-solid fa-pen-to-square"></i> Edit
                                 </button>
                             </td>
@@ -157,6 +163,16 @@
                     </div>
 
                     <div class="mb-3">
+                        <label class="form-label fw-semibold">Status *</label>
+                        <select name="status" id="edit_t_lc_status" class="form-select" required>
+                            <option value="SCHEDULED">Scheduled</option>
+                            <option value="CANCELLED">Cancelled</option>
+                            <option value="IN_PROGRESS">In-Progress</option>
+                            <option value="COMPLETED">Completed</option>
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
                         <label class="form-label fw-semibold">Description</label>
                         <textarea name="description" id="edit_t_lc_desc" class="form-control" rows="3"></textarea>
                     </div>
@@ -173,11 +189,12 @@
 
 {% block extra_js %}
 <script>
-    function openEditTeacherLiveClassModal(id, title, link, desc) {
+    function openEditTeacherLiveClassModal(id, title, link, desc, status) {
         document.getElementById('edit_t_lc_id').value = id;
         document.getElementById('edit_t_lc_title').value = title;
         document.getElementById('edit_t_lc_link').value = link;
         document.getElementById('edit_t_lc_desc').value = desc;
+        document.getElementById('edit_t_lc_status').value = status;
         showModalById('editTeacherLiveClassModal');
     }
 </script>

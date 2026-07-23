@@ -59,11 +59,17 @@
                                     <button class="btn btn-sm btn-outline-secondary me-1" disabled title="Disabled until marks are published by teacher">
                                         View Details Marks
                                     </button>
-                                    {% if item.status == 'PENDING' %}
-                                        <button class="btn btn-sm btn-warning text-dark fw-semibold" onclick="openSubmitAssignmentModal('{{ item.obj.id }}', '{{ item.obj.title|escapejs }}', '{{ item.obj.question_text|escapejs }}')">
-                                            View and Submit
-                                        </button>
-                                    {% endif %}
+                                     {% if item.status == 'PENDING' %}
+                                         {% if item.is_over %}
+                                             <button class="btn btn-sm btn-outline-danger" disabled>
+                                                 Closed
+                                             </button>
+                                         {% else %}
+                                             <button class="btn btn-sm btn-warning text-dark fw-semibold" onclick="openSubmitAssignmentModal('{{ item.obj.id }}', '{{ item.obj.title|escapejs }}', '{{ item.obj.question_text|escapejs }}')">
+                                                 View and Submit
+                                             </button>
+                                         {% endif %}
+                                     {% endif %}
                                 {% endif %}
                             </td>
                         </tr>

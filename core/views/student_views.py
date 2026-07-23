@@ -33,7 +33,11 @@ def student_dashboard(request):
     current_year, current_month = now.year, now.month
 
     # Summary cards count & details
-    upcoming_live_class = LiveClass.objects.filter(course=course, batch=batch, scheduled_at__gte=now).order_by('scheduled_at').first() if (course and batch) else None
+    upcoming_live_classes = LiveClass.objects.filter(
+        course=course, 
+        batch=batch, 
+        status__in=[LiveClass.Status.SCHEDULED, LiveClass.Status.IN_PROGRESS]
+    ).order_by('scheduled_at')[:3] if (course and batch) else []
     
     recorded_videos_count = RecordedVideo.objects.filter(course=course).count() if course else 0
     assignments_count = Assignment.objects.filter(course=course, batch=batch).count() if (course and batch) else 0
@@ -63,6 +67,32 @@ def student_dashboard(request):
                 is_published=True
             ).aggregate(Avg('percentage'))['percentage__avg']
 
+            # Weekly Quiz average
+            day_4_avg = ExamSubmission.objects.filter(
+                student=student_profile,
+                exam__subject=subj,
+                exam__exam_type=Exam.ExamType.WEEKLY_QUIZ,
+                exam__weekly_subtype=Exam.WeeklySubtype.RECAP_4_DAY,
+                is_published=True
+            ).aggregate(Avg('percentage'))['percentage__avg']
+
+            day_7_avg = ExamSubmission.objects.filter(
+                student=student_profile,
+                exam__subject=subj,
+                exam__exam_type=Exam.ExamType.WEEKLY_QUIZ,
+                exam__weekly_subtype=Exam.WeeklySubtype.RECAP_7_DAY,
+                is_published=True
+            ).aggregate(Avg('percentage'))['percentage__avg']
+
+            if day_4_avg is not None and day_7_avg is not None:
+                weekly_quiz_avg = (float(day_4_avg) * 0.40) + (float(day_7_avg) * 0.60)
+            elif day_4_avg is not None:
+                weekly_quiz_avg = float(day_4_avg)
+            elif day_7_avg is not None:
+                weekly_quiz_avg = float(day_7_avg)
+            else:
+                weekly_quiz_avg = None
+
             # Monthly Mock average
             monthly_mock_avg = ExamSubmission.objects.filter(
                 student=student_profile,
@@ -85,13 +115,15 @@ def student_dashboard(request):
                     asgn_count += 1
             asgn_avg = (asgn_perc_sum / asgn_count) if asgn_count > 0 else None
 
-            # Calculate Subject Performance (Homework: 20%, Daily Quiz: 25%, Monthly Mock: 30%)
+            # Calculate Subject Performance (Homework: 20%, Daily Quiz: 25%, Weekly Quiz: 25%, Monthly Mock: 30%)
             # Scaled to sum to 100% based on available components
             components = []
             if asgn_avg is not None:
                 components.append((20.0, float(asgn_avg)))
             if daily_quiz_avg is not None:
                 components.append((25.0, float(daily_quiz_avg)))
+            if weekly_quiz_avg is not None:
+                components.append((25.0, float(weekly_quiz_avg)))
             if monthly_mock_avg is not None:
                 components.append((30.0, float(monthly_mock_avg)))
 
@@ -136,7 +168,7 @@ def student_dashboard(request):
 
     context = {
         'student_profile': student_profile,
-        'next_live_class': upcoming_live_class,
+        'upcoming_live_classes': upcoming_live_classes,
         'recorded_videos_count': recorded_videos_count,
         'assignments_count': assignments_count,
         'exams_count': exams_count,
@@ -159,30 +191,36 @@ def student_live_classes(request):
     student_profile = get_object_or_404(StudentProfile, user=request.user)
     course = student_profile.course
     batch = student_profile.batch
-    now = timezone.now()
 
-    next_live_class = LiveClass.objects.filter(course=course, batch=batch, scheduled_at__gte=now).order_by('scheduled_at').first() if (course and batch) else None
+    upcoming_live_classes = LiveClass.objects.filter(
+        course=course, 
+        batch=batch, 
+        status__in=[LiveClass.Status.SCHEDULED, LiveClass.Status.IN_PROGRESS]
+    ).order_by('scheduled_at') if (course and batch) else []
 
-    # Fetch all live classes and look up attendance
-    live_classes_list = []
+    # Completed live classes list
+    completed_classes_list = []
     if course and batch:
-        live_classes = LiveClass.objects.filter(course=course, batch=batch).order_by('-scheduled_at')
-        for lc in live_classes:
+        completed_classes = LiveClass.objects.filter(
+            course=course, 
+            batch=batch, 
+            status=LiveClass.Status.COMPLETED
+        ).order_by('-scheduled_at')
+        for lc in completed_classes:
             att = Attendance.objects.filter(student=student_profile, course=course, batch=batch, live_class=lc).first()
             if not att:
                 att = Attendance.objects.filter(student=student_profile, course=course, batch=batch, date=lc.scheduled_at.date()).first()
             
-            status = 'Attended' if (att and att.status == Attendance.Status.PRESENT) else 'Absent' if (lc.scheduled_at < now) else 'Scheduled'
-            live_classes_list.append({
+            status = 'Attended' if (att and att.status == Attendance.Status.PRESENT) else 'Absent'
+            completed_classes_list.append({
                 'obj': lc,
                 'status': status,
-                'can_join': lc.is_active_now(),
             })
 
     context = {
         'student_profile': student_profile,
-        'next_live_class': next_live_class,
-        'live_classes': live_classes_list,
+        'upcoming_live_classes': upcoming_live_classes,
+        'live_classes': completed_classes_list,
     }
     return render(request, 'student/live_classes.html', context)
 
@@ -246,6 +284,7 @@ def student_assignments(request):
                 'sub': sub,
                 'status': sub.status if sub else 'PENDING',
                 'is_submitted': is_submitted,
+                'is_over': timezone.now() > a.due_date,
             }
             if not is_submitted:
                 unattempted.append(item)
@@ -273,9 +312,11 @@ def student_exams(request):
     batch = student_profile.batch
 
     daily_list = []
+    weekly_list = []
     monthly_list = []
 
     if course and batch:
+        now = timezone.now()
         # Daily Quick Exams
         daily_exams = Exam.objects.filter(course=course, batch=batch, exam_type=Exam.ExamType.DAILY_QUICK).order_by('-scheduled_at')
         for e in daily_exams:
@@ -284,6 +325,18 @@ def student_exams(request):
                 'obj': e,
                 'sub': sub,
                 'status': sub.status if sub else 'PENDING',
+                'is_over': now > e.scheduled_at,
+            })
+
+        # Weekly Quiz Exams
+        weekly_exams = Exam.objects.filter(course=course, batch=batch, exam_type=Exam.ExamType.WEEKLY_QUIZ).order_by('-scheduled_at')
+        for e in weekly_exams:
+            sub = ExamSubmission.objects.filter(exam=e, student=student_profile).first()
+            weekly_list.append({
+                'obj': e,
+                'sub': sub,
+                'status': sub.status if sub else 'PENDING',
+                'is_over': now > e.scheduled_at,
             })
 
         # Monthly Recap Exams
@@ -294,11 +347,13 @@ def student_exams(request):
                 'obj': e,
                 'sub': sub,
                 'status': sub.status if sub else 'PENDING',
+                'is_over': now > e.scheduled_at,
             })
 
     context = {
         'student_profile': student_profile,
         'daily_exams': daily_list,
+        'weekly_exams': weekly_list,
         'monthly_exams': monthly_list,
     }
     return render(request, 'student/exams.html', context)
@@ -308,6 +363,10 @@ def student_exams(request):
 def take_exam(request, exam_id):
     student_profile = get_object_or_404(StudentProfile, user=request.user)
     exam = get_object_or_404(Exam, id=exam_id, course=student_profile.course, batch=student_profile.batch)
+
+    if timezone.now() > exam.scheduled_at:
+        messages.error(request, "The deadline for this exam has passed.")
+        return redirect('student_exams')
 
     # Check existing submission
     submission, created = ExamSubmission.objects.get_or_create(
@@ -344,7 +403,7 @@ def take_exam(request, exam_id):
         submission.score = total_score
         submission.percentage = round((total_score / exam.total_marks * 100), 2) if exam.total_marks > 0 else 0.0
 
-        if exam.exam_type == Exam.ExamType.DAILY_QUICK:
+        if exam.exam_type in [Exam.ExamType.DAILY_QUICK, Exam.ExamType.WEEKLY_QUIZ]:
             # Auto-graded MCQ is evaluated and published instantly
             submission.status = ExamSubmission.Status.EVALUATED
             submission.is_published = True
@@ -374,6 +433,13 @@ def take_exam(request, exam_id):
 def submit_assignment_view(request, assignment_id):
     student_profile = get_object_or_404(StudentProfile, user=request.user)
     assignment = get_object_or_404(Assignment, id=assignment_id, course=student_profile.course, batch=student_profile.batch)
+
+    if timezone.now() > assignment.due_date:
+        msg = "The submission deadline for this assignment has passed."
+        if is_ajax(request):
+            return JsonResponse({'success': False, 'error': msg})
+        messages.error(request, msg)
+        return redirect('student_assignments')
 
     if request.method == 'POST':
         file_up = request.FILES.get('assignment_file')
