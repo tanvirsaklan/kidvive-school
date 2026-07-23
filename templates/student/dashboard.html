@@ -109,32 +109,62 @@
             <!-- Performance list card -->
             <div class="card-custom mb-4">
                 <div class="card-header-custom bg-light">
-                    <span><i class="fa-solid fa-square-poll-vertical text-primary me-2"></i> Performance Metrics</span>
+                    <span><i class="fa-solid fa-square-poll-vertical text-primary me-2"></i> Performance & Growth Metrics</span>
                 </div>
                 <div class="card-body-custom">
-                    <ul class="square-bullet-list">
-                        <li>
-                            <span class="bullet bg-primary"></span>
-                            <strong>Over-all Performance:</strong> <span class="fw-semibold text-primary">{{ overall_performance }}%</span>
-                        </li>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <div class="p-2 border rounded-3 text-center bg-light">
+                                <span class="small text-muted d-block mb-1 fw-bold text-uppercase" style="font-size: 0.65rem;">Success Score (SS)</span>
+                                <h4 class="fw-bold text-primary mb-0" style="font-size: 1.2rem;">{{ overall_performance }}%</h4>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="p-2 border rounded-3 text-center bg-light">
+                                <span class="small text-muted d-block mb-1 fw-bold text-uppercase" style="font-size: 0.65rem;">Growth (LGS)</span>
+                                <h4 class="fw-bold text-success mb-0" style="font-size: 1.2rem;">{{ lgs_str }}</h4>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="p-2 border rounded-3 text-center bg-light">
+                                <span class="small text-muted d-block mb-1 fw-bold text-uppercase" style="font-size: 0.65rem;">Consistency (LCS)</span>
+                                <h4 class="fw-bold text-warning mb-0" style="font-size: 1.2rem;">{{ lcs }}%</h4>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="p-2 border rounded-3 text-center bg-light">
+                                <span class="small text-muted d-block mb-1 fw-bold text-uppercase" style="font-size: 0.65rem;">Batch Rank</span>
+                                <h4 class="fw-bold text-dark mb-0" style="font-size: 1.2rem;">#{{ ranking_metrics.rank }} / {{ ranking_metrics.total_students }}</h4>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="p-2 border rounded-3 text-center bg-light">
+                                <span class="small text-muted d-block mb-1 fw-bold text-uppercase" style="font-size: 0.65rem;">Overall Status</span>
+                                <span class="badge bg-info text-white fw-bold d-block py-2 text-truncate" style="font-size: 0.75rem;">{{ overall_status }}</span>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="p-2 border rounded-3 text-center bg-light">
+                                <span class="small text-muted d-block mb-1 fw-bold text-uppercase" style="font-size: 0.65rem;">Weak Subjects</span>
+                                <span class="small fw-bold text-danger d-block text-truncate" title="{% if weak_subjects %}{{ weak_subjects|join:', ' }}{% else %}None{% endif %}" style="font-size: 0.75rem; line-height: 2;">
+                                    {% if weak_subjects %}
+                                        {{ weak_subjects|join:", " }}
+                                    {% else %}
+                                        None
+                                    {% endif %}
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <ul class="square-bullet-list mt-3 pt-3 border-top mb-0" style="font-size: 0.85rem;">
                         <li>
                             <span class="bullet bg-success"></span>
-                            <strong>Attendance:</strong> <span class="fw-semibold text-success">{{ ranking_metrics.attendance_perc }}%</span>
+                            <strong>Attendance Consistency:</strong> <span class="fw-semibold text-success">{{ ranking_metrics.attendance_perc }}%</span>
                         </li>
                         <li>
                             <span class="bullet bg-warning"></span>
                             <strong>Total Average Score:</strong> <span class="fw-semibold text-warning">{{ total_average_score }}%</span>
-                        </li>
-                        <li>
-                            <span class="bullet bg-danger"></span>
-                            <strong>Weak Subjects:</strong> 
-                            <span class="fw-semibold text-danger">
-                                {% if weak_subjects %}
-                                    {{ weak_subjects|join:", " }}
-                                {% else %}
-                                    None
-                                {% endif %}
-                            </span>
                         </li>
                     </ul>
                 </div>
