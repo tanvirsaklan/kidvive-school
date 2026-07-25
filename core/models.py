@@ -261,13 +261,16 @@ class RecordedVideo(models.Model):
     youtube_url = models.URLField(help_text="YouTube Video Link")
     created_at = models.DateTimeField(auto_now_add=True)
 
-    def get_youtube_embed_url(self):
+    def get_youtube_video_id(self):
         if not self.youtube_url:
-            return ""
-        # Match youtube video ID from various URL patterns
+            return None
         match = re.search(r'(?:v=|\/embed\/|youtu\.be\/)([a-zA-Z0-9_-]{11})', self.youtube_url)
-        if match:
-            return f"https://www.youtube.com/embed/{match.group(1)}"
+        return match.group(1) if match else None
+
+    def get_youtube_embed_url(self):
+        video_id = self.get_youtube_video_id()
+        if video_id:
+            return f"https://www.youtube.com/embed/{video_id}"
         return self.youtube_url
 
     def __str__(self):
