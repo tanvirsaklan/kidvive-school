@@ -3,6 +3,7 @@ from django.test import TestCase, Client
 from django.urls import reverse
 from django.utils import timezone
 import datetime
+from unittest.mock import patch
 
 from core.models import (
     User, Course, Batch, Subject, TeacherAssignment,
@@ -375,3 +376,73 @@ class ComprehensiveSystemTest(TestCase):
         self.assertEqual(t_user.phone, '9998887777')
 
         print("[✓] Test 07: Admin edit user information and search by email/phone verified.")
+
+    @patch('core.views.youtube_views.set_video_privacy')
+    def test_08_youtube_privacy_toggling_flow(self, mock_set_privacy):
+        mock_set_privacy.return_value = True
+
+        # Log in a student bob
+        student_user = User.objects.create_user(
+            username='student_bob_yt',
+            email='bob_yt@student.com',
+            password='password123',
+            role=User.Role.STUDENT,
+            is_approved=True,
+            phone='5556667777'
+        )
+        StudentProfile.objects.create(user=student_user, course=self.course, batch=self.batch)
+        self.client.login(username='student_bob_yt', password='password123')
+
+        # Create a recorded video
+        video = RecordedVideo.objects.create(
+            course=self.course,
+            title='Physics Video Lecture',
+            youtube_url='https://www.youtube.com/watch?v=dQw4w9WgXcQ'
+        )
+
+        # Assert initial state
+        self.assertEqual(video.active_viewers, 0)
+        self.assertFalse(video.is_unlisted)
+
+        # Call Watch Start
+        res_start = self.client.post(reverse('recorded_video_watch_start', kwargs={'video_id': video.id}))
+        self.assertEqual(res_start.status_code, 200)
+        
+        video.refresh_from_db()
+        self.assertEqual(video.active_viewers, 1)
+        self.assertTrue(video.is_unlisted)
+        mock_set_privacy.assert_called_with(video.get_youtube_video_id(), 'unlisted')
+
+        # Call Heartbeat
+        res_hb = self.client.post(reverse('recorded_video_watch_heartbeat', kwargs={'video_id': video.id}))
+        self.assertEqual(res_hb.status_code, 200)
+
+        # Call Watch Close
+        res_close = self.client.post(reverse('recorded_video_watch_close', kwargs={'video_id': video.id}))
+        self.assertEqual(res_close.status_code, 200)
+
+        video.refresh_from_db()
+        self.assertEqual(video.active_viewers, 0)
+        self.assertFalse(video.is_unlisted)
+        mock_set_privacy.assert_called_with(video.get_youtube_video_id(), 'private')
+
+        # Test Auto-Cleanup of Expired Sessions
+        video.is_unlisted = True
+        video.active_viewers = 1
+        video.unlisted_at = timezone.now() - datetime.timedelta(minutes=10)
+        video.save()
+
+        # Call watch start to trigger auto-cleanup on page load
+        # Use a non-existent or fresh video to trigger watch start which triggers cleanup
+        fresh_video = RecordedVideo.objects.create(
+            course=self.course,
+            title='Chemistry Video',
+            youtube_url='https://www.youtube.com/watch?v=12345678901'
+        )
+        self.client.post(reverse('recorded_video_watch_start', kwargs={'video_id': fresh_video.id}))
+
+        video.refresh_from_db()
+        self.assertEqual(video.active_viewers, 0)
+        self.assertFalse(video.is_unlisted)
+
+        print("[✓] Test 08: YouTube dynamic visibility toggling, heartbeat, close, and auto-cleanup verified.")

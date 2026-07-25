@@ -36,5 +36,12 @@ urlpatterns = [
     path('student/exam/<int:exam_id>/take/', views.take_exam, name='take_exam'),
     path('student/assignment/<int:assignment_id>/submit/', views.submit_assignment_view, name='submit_assignment'),
     path('student/reviews/', views.student_reviews, name='student_reviews'),
+
+    # YouTube Dynamic Visibility Integration
+    path('admin/youtube/connect/', views.admin_youtube_connect, name='admin_youtube_connect'),
+    path('admin/youtube/oauth2callback/', views.admin_youtube_oauth_callback, name='admin_youtube_oauth_callback'),
+    path('recorded-classes/watch/<int:video_id>/start/', views.recorded_video_watch_start, name='recorded_video_watch_start'),
+    path('recorded-classes/watch/<int:video_id>/heartbeat/', views.recorded_video_watch_heartbeat, name='recorded_video_watch_heartbeat'),
+    path('recorded-classes/watch/<int:video_id>/close/', views.recorded_video_watch_close, name='recorded_video_watch_close'),
 ]
 

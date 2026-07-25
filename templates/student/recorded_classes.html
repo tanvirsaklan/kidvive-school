@@ -60,7 +60,7 @@
                                         <td class="fw-bold">{{ v.title }}</td>
                                         <td class="d-none d-md-table-cell text-secondary">{{ v.description|default:"No description" }}</td>
                                         <td>
-                                            <button class="btn btn-sm btn-primary-custom" onclick="playStudentVideo('{{ v.title|escapejs }}', '{{ v.get_youtube_embed_url }}', '{{ v.description|escapejs }}')">
+                                            <button class="btn btn-sm btn-primary-custom" onclick="playStudentVideo('{{ v.id }}', '{{ v.title|escapejs }}', '{{ v.description|escapejs }}')">
                                                 <i class="fa-solid fa-play me-1"></i> Watch Video
                                             </button>
                                         </td>
@@ -104,21 +104,83 @@
 
 {% block extra_js %}
 <script>
-    function playStudentVideo(title, youtubeEmbed, desc) {
+    let studentWatchInterval = null;
+    let studentCurrentVideoId = null;
+
+    function playStudentVideo(videoId, title, desc) {
+        studentCurrentVideoId = videoId;
         document.getElementById('st_video_title').innerText = title;
         document.getElementById('st_video_desc').innerText = desc || '';
 
         const container = document.getElementById('stVideoPlayerContainer');
-        if (youtubeEmbed) {
-            container.innerHTML = `<iframe src="${youtubeEmbed}" allowfullscreen style="border:none;"></iframe>`;
-        } else {
-            container.innerHTML = `<div class="d-flex align-items-center justify-content-center text-white">No video player source available</div>`;
-        }
+        container.innerHTML = `
+            <div class="d-flex flex-column align-items-center justify-content-center text-white h-100">
+                <div class="spinner-border text-light mb-2" role="status"></div>
+                <div class="small">Preparing secure stream...</div>
+            </div>
+        `;
         showModalById('studentWatchVideoModal');
+
+        // Request visibility toggle and token
+        fetch(`/recorded-classes/watch/${videoId}/start/`, {
+            method: 'POST',
+            headers: {
+                'X-CSRFToken': '{{ csrf_token }}',
+                'Content-Type': 'application/json'
+            }
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                // Overlay a transparent layer to block right clicks and link copies
+                container.innerHTML = `
+                    <div style="position:relative; width:100%; height:100%;">
+                        <div style="position:absolute; top:0; left:0; width:100%; height:100%; z-index:10; background: transparent;"></div>
+                        <iframe src="${data.embed_url}" allowfullscreen allow="autoplay" style="border:none; width:100%; height:100%; position:absolute; top:0; left:0;"></iframe>
+                    </div>
+                `;
+                
+                // Start heartbeat
+                if (studentWatchInterval) clearInterval(studentWatchInterval);
+                studentWatchInterval = setInterval(() => {
+                    fetch(`/recorded-classes/watch/${videoId}/heartbeat/`, {
+                        method: 'POST',
+                        headers: { 'X-CSRFToken': '{{ csrf_token }}' }
+                    });
+                }, 20000); // 20 seconds
+            } else {
+                container.innerHTML = `<div class="d-flex align-items-center justify-content-center text-danger p-3">${data.error || 'Failed to load video.'}</div>`;
+            }
+        })
+        .catch(err => {
+            console.error(err);
+            container.innerHTML = `<div class="d-flex align-items-center justify-content-center text-danger p-3">Connection error. Could not authenticate stream.</div>`;
+        });
     }
 
     function closeStudentVideoModal() {
+        if (studentWatchInterval) {
+            clearInterval(studentWatchInterval);
+            studentWatchInterval = null;
+        }
+        if (studentCurrentVideoId) {
+            fetch(`/recorded-classes/watch/${studentCurrentVideoId}/close/`, {
+                method: 'POST',
+                headers: { 'X-CSRFToken': '{{ csrf_token }}' }
+            });
+            studentCurrentVideoId = null;
+        }
         document.getElementById('stVideoPlayerContainer').innerHTML = '';
     }
+
+    // Attach Bootstrap event listener to ensure close is called on escape/click-outside
+    document.addEventListener('DOMContentLoaded', function() {
+        const modalEl = document.getElementById('studentWatchVideoModal');
+        if (modalEl) {
+            modalEl.addEventListener('hide.bs.modal', function() {
+                closeStudentVideoModal();
+            });
+        }
+    });
 </script>
 {% endblock %}

@@ -253,6 +253,21 @@ class TeacherReview(models.Model):
         return f"Review for {self.teacher} by {self.student} ({self.rating} stars)"
 
 
+class YouTubeCredentials(models.Model):
+    client_id = models.CharField(max_length=255, blank=True, help_text="Optional: override settings.YOUTUBE_CLIENT_ID")
+    client_secret = models.CharField(max_length=255, blank=True, help_text="Optional: override settings.YOUTUBE_CLIENT_SECRET")
+    refresh_token = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "YouTube Credentials"
+        verbose_name_plural = "YouTube Credentials"
+
+    def __str__(self):
+        return f"YouTube Credentials (updated {self.updated_at.strftime('%Y-%m-%d %H:%M')})"
+
+
 class RecordedVideo(models.Model):
     course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name="recorded_videos")
     subject = models.ForeignKey(Subject, on_delete=models.CASCADE, related_name="recorded_videos", null=True, blank=True)
@@ -260,14 +275,22 @@ class RecordedVideo(models.Model):
     description = models.TextField(blank=True)
     youtube_url = models.URLField(help_text="YouTube Video Link")
     created_at = models.DateTimeField(auto_now_add=True)
+    
+    # YouTube API Integration fields
+    active_viewers = models.IntegerField(default=0, help_text="Number of active watchers")
+    is_unlisted = models.BooleanField(default=False, help_text="Is video currently set to unlisted?")
+    unlisted_at = models.DateTimeField(null=True, blank=True)
+
+    def get_youtube_video_id(self):
+        if not self.youtube_url:
+            return None
+        match = re.search(r'(?:v=|\/embed\/|youtu\.be\/)([a-zA-Z0-9_-]{11})', self.youtube_url)
+        return match.group(1) if match else None
 
     def get_youtube_embed_url(self):
-        if not self.youtube_url:
-            return ""
-        # Match youtube video ID from various URL patterns
-        match = re.search(r'(?:v=|\/embed\/|youtu\.be\/)([a-zA-Z0-9_-]{11})', self.youtube_url)
-        if match:
-            return f"https://www.youtube.com/embed/{match.group(1)}"
+        video_id = self.get_youtube_video_id()
+        if video_id:
+            return f"https://www.youtube.com/embed/{video_id}"
         return self.youtube_url
 
     def __str__(self):
