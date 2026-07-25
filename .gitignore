@@ -11,3 +11,5 @@ implementation_plan.md
 **/migrations
 **/evaluation_brainstorming.md
 **/e.md
+**/logs
+**/*.sock
