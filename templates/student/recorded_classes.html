@@ -104,7 +104,16 @@
 
 {% block extra_js %}
 <script>
-    let studentWatchInterval = null;
+    // Dynamic loading of YouTube Iframe API
+    if (!window.YT) {
+        const tag = document.createElement('script');
+        tag.src = "https://www.youtube.com/iframe_api";
+        const firstScriptTag = document.getElementsByTagName('script')[0];
+        firstScriptTag.parentNode.insertBefore(tag, firstScriptTag);
+    }
+
+    let secureStudentYTPlayer = null;
+    let studentSeekInterval = null;
     let studentCurrentVideoId = null;
 
     function playStudentVideo(videoId, title, desc) {
@@ -121,7 +130,7 @@
         `;
         showModalById('studentWatchVideoModal');
 
-        // Request visibility toggle and token
+        // Request URL/Video ID
         fetch(`/recorded-classes/watch/${videoId}/start/`, {
             method: 'POST',
             headers: {
@@ -132,22 +141,7 @@
         .then(response => response.json())
         .then(data => {
             if (data.success) {
-                // Overlay a transparent layer to block right clicks and link copies
-                container.innerHTML = `
-                    <div style="position:relative; width:100%; height:100%;">
-                        <div style="position:absolute; top:0; left:0; width:100%; height:100%; z-index:10; background: transparent;"></div>
-                        <iframe src="${data.embed_url}" allowfullscreen allow="autoplay" style="border:none; width:100%; height:100%; position:absolute; top:0; left:0;"></iframe>
-                    </div>
-                `;
-                
-                // Start heartbeat
-                if (studentWatchInterval) clearInterval(studentWatchInterval);
-                studentWatchInterval = setInterval(() => {
-                    fetch(`/recorded-classes/watch/${videoId}/heartbeat/`, {
-                        method: 'POST',
-                        headers: { 'X-CSRFToken': '{{ csrf_token }}' }
-                    });
-                }, 20000); // 20 seconds
+                setupSecureStudentPlayer('stVideoPlayerContainer', data.youtube_id);
             } else {
                 container.innerHTML = `<div class="d-flex align-items-center justify-content-center text-danger p-3">${data.error || 'Failed to load video.'}</div>`;
             }
@@ -158,10 +152,151 @@
         });
     }
 
+    function setupSecureStudentPlayer(containerId, ytId) {
+        if (studentSeekInterval) clearInterval(studentSeekInterval);
+        secureStudentYTPlayer = null;
+
+        const container = document.getElementById(containerId);
+        container.innerHTML = `
+            <div style="position:absolute; top:0; left:0; width:100%; height:100%; display:flex; flex-direction:column; background:#000; user-select:none;" oncontextmenu="return false;">
+                <!-- Secure Player Area -->
+                <div style="position:relative; flex:1; min-height:0; overflow:hidden;">
+                    <!-- Click blocker overlay -->
+                    <div id="student-player-overlay" style="position:absolute; top:0; left:0; width:100%; height:100%; z-index:10; background:transparent; cursor:pointer;"></div>
+                    <div id="secure-student-yt-player" style="position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none;"></div>
+                </div>
+                
+                <!-- Premium Custom Controls -->
+                <div style="height:48px; background:#111; display:flex; align-items:center; padding:0 15px; gap:15px; color:#fff; z-index:20; border-top:1px solid #222;">
+                    <button id="student-play-btn" style="background:none; border:none; color:#fff; cursor:pointer; font-size:1rem; outline:none;" title="Play/Pause">
+                        <i class="fa-solid fa-play"></i>
+                    </button>
+                    <span id="student-time-display" style="font-size:0.85rem; font-family:monospace; min-width:85px;">0:00 / 0:00</span>
+                    <input type="range" id="student-seek-bar" min="0" max="100" value="0" style="flex:1; cursor:pointer; accent-color:#9333ea; height:5px; border-radius:3px; outline:none; background:#444;">
+                    <button id="student-mute-btn" style="background:none; border:none; color:#fff; cursor:pointer; font-size:1rem; outline:none;" title="Mute/Unmute">
+                        <i class="fa-solid fa-volume-high"></i>
+                    </button>
+                </div>
+            </div>
+        `;
+
+        function createPlayer() {
+            secureStudentYTPlayer = new YT.Player('secure-student-yt-player', {
+                height: '100%',
+                width: '100%',
+                videoId: ytId,
+                playerVars: {
+                    'autoplay': 1,
+                    'controls': 0,
+                    'modestbranding': 1,
+                    'rel': 0,
+                    'disablekb': 1,
+                    'fs': 0,
+                    'iv_load_policy': 3
+                },
+                events: {
+                    'onReady': onStudentPlayerReady,
+                    'onStateChange': onStudentPlayerStateChange
+                }
+            });
+        }
+
+        if (typeof YT !== 'undefined' && YT.loaded) {
+            createPlayer();
+        } else {
+            window.onYouTubeIframeAPIReady = createPlayer;
+        }
+    }
+
+    function onStudentPlayerReady(event) {
+        event.target.playVideo();
+        startStudentSeekTracker();
+
+        const overlay = document.getElementById('student-player-overlay');
+        const playBtn = document.getElementById('student-play-btn');
+        const muteBtn = document.getElementById('student-mute-btn');
+        const seekBar = document.getElementById('student-seek-bar');
+
+        overlay.addEventListener('click', toggleStudentPlayback);
+        playBtn.addEventListener('click', toggleStudentPlayback);
+
+        muteBtn.addEventListener('click', () => {
+            if (secureStudentYTPlayer) {
+                if (secureStudentYTPlayer.isMuted()) {
+                    secureStudentYTPlayer.unMute();
+                    muteBtn.innerHTML = '<i class="fa-solid fa-volume-high"></i>';
+                } else {
+                    secureStudentYTPlayer.mute();
+                    muteBtn.innerHTML = '<i class="fa-solid fa-volume-xmark"></i>';
+                }
+            }
+        });
+
+        seekBar.addEventListener('input', (e) => {
+            if (secureStudentYTPlayer && secureStudentYTPlayer.getDuration) {
+                const duration = secureStudentYTPlayer.getDuration();
+                const newTime = (e.target.value / 100) * duration;
+                secureStudentYTPlayer.seekTo(newTime, true);
+            }
+        });
+    }
+
+    function onStudentPlayerStateChange(event) {
+        const playBtn = document.getElementById('student-play-btn');
+        if (!playBtn) return;
+        if (event.data === 1) {
+            playBtn.innerHTML = '<i class="fa-solid fa-pause"></i>';
+        } else {
+            playBtn.innerHTML = '<i class="fa-solid fa-play"></i>';
+        }
+    }
+
+    function toggleStudentPlayback() {
+        if (secureStudentYTPlayer && secureStudentYTPlayer.getPlayerState) {
+            const state = secureStudentYTPlayer.getPlayerState();
+            if (state === 1) {
+                secureStudentYTPlayer.pauseVideo();
+            } else {
+                secureStudentYTPlayer.playVideo();
+            }
+        }
+    }
+
+    function startStudentSeekTracker() {
+        const seekBar = document.getElementById('student-seek-bar');
+        const timeDisplay = document.getElementById('student-time-display');
+
+        if (studentSeekInterval) clearInterval(studentSeekInterval);
+
+        studentSeekInterval = setInterval(() => {
+            if (secureStudentYTPlayer && secureStudentYTPlayer.getCurrentTime && secureStudentYTPlayer.getDuration) {
+                const current = secureStudentYTPlayer.getCurrentTime();
+                const duration = secureStudentYTPlayer.getDuration();
+                if (duration > 0) {
+                    const pct = (current / duration) * 100;
+                    seekBar.value = pct;
+                    timeDisplay.innerText = `${formatStudentSeconds(current)} / ${formatStudentSeconds(duration)}`;
+                }
+            }
+        }, 500);
+    }
+
+    function formatStudentSeconds(seconds) {
+        const m = Math.floor(seconds / 60);
+        const s = Math.floor(seconds % 60);
+        return `${m}:${s < 10 ? '0' : ''}${s}`;
+    }
+
     function closeStudentVideoModal() {
-        if (studentWatchInterval) {
-            clearInterval(studentWatchInterval);
-            studentWatchInterval = null;
+        if (studentSeekInterval) {
+            clearInterval(studentSeekInterval);
+            studentSeekInterval = null;
+        }
+        if (secureStudentYTPlayer && typeof secureStudentYTPlayer.destroy === 'function') {
+            try {
+                secureStudentYTPlayer.destroy();
+            } catch(e) {}
+            secureStudentYTPlayer = null;
         }
         if (studentCurrentVideoId) {
             fetch(`/recorded-classes/watch/${studentCurrentVideoId}/close/`, {
@@ -173,7 +308,6 @@
         document.getElementById('stVideoPlayerContainer').innerHTML = '';
     }
 
-    // Attach Bootstrap event listener to ensure close is called on escape/click-outside
     document.addEventListener('DOMContentLoaded', function() {
         const modalEl = document.getElementById('studentWatchVideoModal');
         if (modalEl) {

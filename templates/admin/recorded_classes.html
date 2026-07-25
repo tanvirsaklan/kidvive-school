@@ -12,9 +12,6 @@
         </div>
 
         <div>
-            <a href="{% url 'admin_youtube_connect' %}" class="btn btn-outline-danger me-2">
-                <i class="fa-brands fa-youtube me-1"></i> YouTube Settings
-            </a>
             <button class="btn btn-primary-custom" data-bs-toggle="modal" data-bs-target="#createVideoModal">
                 <i class="fa-solid fa-file-video me-1"></i> Upload a video
             </button>
@@ -220,7 +217,16 @@
         showModalById('editVideoModal');
     }
 
-    let watchInterval = null;
+    // Dynamic loading of YouTube Iframe API
+    if (!window.YT) {
+        const tag = document.createElement('script');
+        tag.src = "https://www.youtube.com/iframe_api";
+        const firstScriptTag = document.getElementsByTagName('script')[0];
+        firstScriptTag.parentNode.insertBefore(tag, firstScriptTag);
+    }
+
+    let secureYTPlayer = null;
+    let seekInterval = null;
     let currentVideoId = null;
 
     function openViewVideoModal(videoId, title, desc) {
@@ -237,7 +243,7 @@
         `;
         showModalById('viewVideoModal');
 
-        // Request visibility toggle and token
+        // Request URL/Video ID
         fetch(`/recorded-classes/watch/${videoId}/start/`, {
             method: 'POST',
             headers: {
@@ -248,22 +254,7 @@
         .then(response => response.json())
         .then(data => {
             if (data.success) {
-                // Overlay a transparent layer to block right clicks and link copies
-                container.innerHTML = `
-                    <div style="position:relative; width:100%; height:100%;">
-                        <div style="position:absolute; top:0; left:0; width:100%; height:100%; z-index:10; background: transparent;"></div>
-                        <iframe src="${data.embed_url}" allowfullscreen allow="autoplay" style="border:none; width:100%; height:100%; position:absolute; top:0; left:0;"></iframe>
-                    </div>
-                `;
-                
-                // Start heartbeat
-                if (watchInterval) clearInterval(watchInterval);
-                watchInterval = setInterval(() => {
-                    fetch(`/recorded-classes/watch/${videoId}/heartbeat/`, {
-                        method: 'POST',
-                        headers: { 'X-CSRFToken': '{{ csrf_token }}' }
-                    });
-                }, 20000); // 20 seconds
+                setupSecurePlayer('videoPlayerContainer', data.youtube_id);
             } else {
                 container.innerHTML = `<div class="d-flex align-items-center justify-content-center text-danger p-3">${data.error || 'Failed to load video.'}</div>`;
             }
@@ -274,10 +265,151 @@
         });
     }
 
+    function setupSecurePlayer(containerId, ytId) {
+        if (seekInterval) clearInterval(seekInterval);
+        secureYTPlayer = null;
+
+        const container = document.getElementById(containerId);
+        container.innerHTML = `
+            <div style="position:absolute; top:0; left:0; width:100%; height:100%; display:flex; flex-direction:column; background:#000; user-select:none;" oncontextmenu="return false;">
+                <!-- Secure Player Area -->
+                <div style="position:relative; flex:1; min-height:0; overflow:hidden;">
+                    <!-- Click blocker overlay -->
+                    <div id="player-overlay" style="position:absolute; top:0; left:0; width:100%; height:100%; z-index:10; background:transparent; cursor:pointer;"></div>
+                    <div id="secure-yt-player" style="position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none;"></div>
+                </div>
+                
+                <!-- Premium Custom Controls -->
+                <div style="height:48px; background:#111; display:flex; align-items:center; padding:0 15px; gap:15px; color:#fff; z-index:20; border-top:1px solid #222;">
+                    <button id="custom-play-btn" style="background:none; border:none; color:#fff; cursor:pointer; font-size:1rem; outline:none;" title="Play/Pause">
+                        <i class="fa-solid fa-play"></i>
+                    </button>
+                    <span id="custom-time-display" style="font-size:0.85rem; font-family:monospace; min-width:85px;">0:00 / 0:00</span>
+                    <input type="range" id="custom-seek-bar" min="0" max="100" value="0" style="flex:1; cursor:pointer; accent-color:#3b82f6; height:5px; border-radius:3px; outline:none; background:#444;">
+                    <button id="custom-mute-btn" style="background:none; border:none; color:#fff; cursor:pointer; font-size:1rem; outline:none;" title="Mute/Unmute">
+                        <i class="fa-solid fa-volume-high"></i>
+                    </button>
+                </div>
+            </div>
+        `;
+
+        function createPlayer() {
+            secureYTPlayer = new YT.Player('secure-yt-player', {
+                height: '100%',
+                width: '100%',
+                videoId: ytId,
+                playerVars: {
+                    'autoplay': 1,
+                    'controls': 0,
+                    'modestbranding': 1,
+                    'rel': 0,
+                    'disablekb': 1,
+                    'fs': 0,
+                    'iv_load_policy': 3
+                },
+                events: {
+                    'onReady': onPlayerReady,
+                    'onStateChange': onPlayerStateChange
+                }
+            });
+        }
+
+        if (typeof YT !== 'undefined' && YT.loaded) {
+            createPlayer();
+        } else {
+            window.onYouTubeIframeAPIReady = createPlayer;
+        }
+    }
+
+    function onPlayerReady(event) {
+        event.target.playVideo();
+        startSeekTracker();
+
+        const overlay = document.getElementById('player-overlay');
+        const playBtn = document.getElementById('custom-play-btn');
+        const muteBtn = document.getElementById('custom-mute-btn');
+        const seekBar = document.getElementById('custom-seek-bar');
+
+        overlay.addEventListener('click', togglePlayback);
+        playBtn.addEventListener('click', togglePlayback);
+
+        muteBtn.addEventListener('click', () => {
+            if (secureYTPlayer) {
+                if (secureYTPlayer.isMuted()) {
+                    secureYTPlayer.unMute();
+                    muteBtn.innerHTML = '<i class="fa-solid fa-volume-high"></i>';
+                } else {
+                    secureYTPlayer.mute();
+                    muteBtn.innerHTML = '<i class="fa-solid fa-volume-xmark"></i>';
+                }
+            }
+        });
+
+        seekBar.addEventListener('input', (e) => {
+            if (secureYTPlayer && secureYTPlayer.getDuration) {
+                const duration = secureYTPlayer.getDuration();
+                const newTime = (e.target.value / 100) * duration;
+                secureYTPlayer.seekTo(newTime, true);
+            }
+        });
+    }
+
+    function onPlayerStateChange(event) {
+        const playBtn = document.getElementById('custom-play-btn');
+        if (!playBtn) return;
+        if (event.data === 1) {
+            playBtn.innerHTML = '<i class="fa-solid fa-pause"></i>';
+        } else {
+            playBtn.innerHTML = '<i class="fa-solid fa-play"></i>';
+        }
+    }
+
+    function togglePlayback() {
+        if (secureYTPlayer && secureYTPlayer.getPlayerState) {
+            const state = secureYTPlayer.getPlayerState();
+            if (state === 1) {
+                secureYTPlayer.pauseVideo();
+            } else {
+                secureYTPlayer.playVideo();
+            }
+        }
+    }
+
+    function startSeekTracker() {
+        const seekBar = document.getElementById('custom-seek-bar');
+        const timeDisplay = document.getElementById('custom-time-display');
+
+        if (seekInterval) clearInterval(seekInterval);
+
+        seekInterval = setInterval(() => {
+            if (secureYTPlayer && secureYTPlayer.getCurrentTime && secureYTPlayer.getDuration) {
+                const current = secureYTPlayer.getCurrentTime();
+                const duration = secureYTPlayer.getDuration();
+                if (duration > 0) {
+                    const pct = (current / duration) * 100;
+                    seekBar.value = pct;
+                    timeDisplay.innerText = `${formatSeconds(current)} / ${formatSeconds(duration)}`;
+                }
+            }
+        }, 500);
+    }
+
+    function formatSeconds(seconds) {
+        const m = Math.floor(seconds / 60);
+        const s = Math.floor(seconds % 60);
+        return `${m}:${s < 10 ? '0' : ''}${s}`;
+    }
+
     function closeVideoModal() {
-        if (watchInterval) {
-            clearInterval(watchInterval);
-            watchInterval = null;
+        if (seekInterval) {
+            clearInterval(seekInterval);
+            seekInterval = null;
+        }
+        if (secureYTPlayer && typeof secureYTPlayer.destroy === 'function') {
+            try {
+                secureYTPlayer.destroy();
+            } catch(e) {}
+            secureYTPlayer = null;
         }
         if (currentVideoId) {
             fetch(`/recorded-classes/watch/${currentVideoId}/close/`, {
@@ -289,7 +421,6 @@
         document.getElementById('videoPlayerContainer').innerHTML = '';
     }
 
-    // Attach Bootstrap event listener to ensure close is called on escape/click-outside
     document.addEventListener('DOMContentLoaded', function() {
         const modalEl = document.getElementById('viewVideoModal');
         if (modalEl) {
