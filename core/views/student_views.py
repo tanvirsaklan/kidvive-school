@@ -399,6 +399,8 @@ def student_dashboard(request):
     # Attendance Bar Chart (last 7 live classes)
     att_labels = []
     att_data = []
+    att_tooltips = []
+    dashboard_attendance = []
     if course and batch:
         past_classes = LiveClass.objects.filter(course=course, batch=batch, scheduled_at__lte=now).order_by('-scheduled_at')[:7]
         past_classes = list(reversed(past_classes))
@@ -410,6 +412,62 @@ def student_dashboard(request):
             val = 1 if (att and att.status == Attendance.Status.PRESENT) else 0
             att_data.append(val)
             att_labels.append(lc.scheduled_at.strftime('%m/%d'))
+            att_tooltips.append(f"Class: {lc.course.name} | Batch: {lc.batch.name} | Topic: {lc.title}")
+            
+            status_str = "Present" if val == 1 else "Absent"
+            dashboard_attendance.append({
+                'class_name': lc.course.name,
+                'batch_name': lc.batch.name,
+                'subject_title': lc.title,
+                'date': lc.scheduled_at.strftime('%Y-%m-%d'),
+                'status': status_str
+            })
+
+    # Numerator / denominator counts for Stats card
+    total_daily_quizzes = 0
+    submitted_daily_quizzes = 0
+    total_weekly_quizzes = 0
+    submitted_weekly_quizzes = 0
+    total_monthly_quizzes = 0
+    submitted_monthly_quizzes = 0
+    total_assignments_val = 0
+    submitted_assignments_val = 0
+
+    if course and batch:
+        total_daily_quizzes = Exam.objects.filter(course=course, batch=batch, exam_type=Exam.ExamType.DAILY_QUICK).count()
+        submitted_daily_quizzes = ExamSubmission.objects.filter(
+            student=student_profile,
+            exam__course=course,
+            exam__batch=batch,
+            exam__exam_type=Exam.ExamType.DAILY_QUICK,
+            status__in=[ExamSubmission.Status.SUBMITTED, ExamSubmission.Status.EVALUATED]
+        ).count()
+
+        total_weekly_quizzes = Exam.objects.filter(course=course, batch=batch, exam_type=Exam.ExamType.WEEKLY_QUIZ).count()
+        submitted_weekly_quizzes = ExamSubmission.objects.filter(
+            student=student_profile,
+            exam__course=course,
+            exam__batch=batch,
+            exam__exam_type=Exam.ExamType.WEEKLY_QUIZ,
+            status__in=[ExamSubmission.Status.SUBMITTED, ExamSubmission.Status.EVALUATED]
+        ).count()
+
+        total_monthly_quizzes = Exam.objects.filter(course=course, batch=batch, exam_type=Exam.ExamType.MONTHLY_RECAP).count()
+        submitted_monthly_quizzes = ExamSubmission.objects.filter(
+            student=student_profile,
+            exam__course=course,
+            exam__batch=batch,
+            exam__exam_type=Exam.ExamType.MONTHLY_RECAP,
+            status__in=[ExamSubmission.Status.SUBMITTED, ExamSubmission.Status.EVALUATED]
+        ).count()
+
+        total_assignments_val = Assignment.objects.filter(course=course, batch=batch).count()
+        submitted_assignments_val = AssignmentSubmission.objects.filter(
+            student=student_profile,
+            assignment__course=course,
+            assignment__batch=batch,
+            status__in=[AssignmentSubmission.Status.SUBMITTED, AssignmentSubmission.Status.EVALUATED]
+        ).count()
 
     context = {
         'student_profile': student_profile,
@@ -430,6 +488,17 @@ def student_dashboard(request):
         'pie_data': pie_data,
         'att_labels': att_labels,
         'att_data': att_data,
+        'subject_averages': subject_averages,
+        'total_daily_quizzes': total_daily_quizzes,
+        'submitted_daily_quizzes': submitted_daily_quizzes,
+        'total_weekly_quizzes': total_weekly_quizzes,
+        'submitted_weekly_quizzes': submitted_weekly_quizzes,
+        'total_monthly_quizzes': total_monthly_quizzes,
+        'submitted_monthly_quizzes': submitted_monthly_quizzes,
+        'total_assignments_val': total_assignments_val,
+        'submitted_assignments_val': submitted_assignments_val,
+        'dashboard_attendance': dashboard_attendance,
+        'att_tooltips': att_tooltips,
     }
     return render(request, 'student/dashboard.html', context)
 
@@ -651,12 +720,12 @@ def take_exam(request, exam_id):
         submission.score = total_score
         submission.percentage = round((total_score / exam.total_marks * 100), 2) if exam.total_marks > 0 else 0.0
 
-        if exam.exam_type in [Exam.ExamType.DAILY_QUICK, Exam.ExamType.WEEKLY_QUIZ]:
+        if exam.exam_type == Exam.ExamType.DAILY_QUICK:
             # Auto-graded MCQ is evaluated and published instantly
             submission.status = ExamSubmission.Status.EVALUATED
             submission.is_published = True
         else:
-            # Monthly Recap submission requires teacher review for file uploads
+            # Weekly Recap and Monthly Recap submissions require teacher review for file uploads/grading
             submission.status = ExamSubmission.Status.SUBMITTED
             submission.is_published = False
 

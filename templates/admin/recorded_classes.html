@@ -18,59 +18,34 @@
         </div>
     </div>
 
-    <!-- Courses and Videos Accordion / Cards -->
-    <div class="row g-4">
-        {% for course in courses %}
-        <div class="col-lg-6">
-            <div class="card-custom h-100">
-                <div class="card-header-custom bg-light d-flex justify-content-between align-items-center">
-                    <div>
-                        <h5 class="fw-bold mb-0 text-dark"><i class="fa-solid fa-graduation-cap text-primary me-2"></i> {{ course.name }}</h5>
-                        <small class="text-muted">Recorded videos under this course</small>
-                    </div>
-                </div>
-
-                <div class="card-body-custom">
-                    <h6 class="fw-bold mb-2 text-dark">Videos ({{ course.recorded_videos.all|length }})</h6>
-                    <div class="list-group list-group-flush">
-                        {% for v in course.recorded_videos.all %}
-                        <div class="list-group-item p-3 border rounded-3 mb-2 bg-white d-flex justify-content-between align-items-center">
-                            <div>
-                                <h6 class="fw-bold mb-1">{{ v.title }}</h6>
-                                <p class="small text-muted mb-1">{{ v.description|default:'No description' }}</p>
-                                <div class="small">
-                                    <span class="badge bg-danger me-1"><i class="fa-brands fa-youtube me-1"></i> YouTube</span>
-                                    {% if v.subject %}
-                                    <span class="badge bg-secondary me-1"><i class="fa-solid fa-book me-1"></i> {{ v.subject.name }}</span>
-                                    {% endif %}
-                                </div>
-                            </div>
-
-                            <div class="d-flex align-items-center">
-                                <button class="btn btn-sm btn-outline-info me-1" onclick="openViewVideoModal('{{ v.id }}', '{{ v.title|escapejs }}', '{{ v.description|escapejs }}')">
-                                    <i class="fa-solid fa-eye"></i> View
-                                </button>
-                                <button class="btn btn-sm btn-outline-primary me-1" onclick="openEditVideoModal('{{ v.id }}', '{{ course.id }}', '{{ v.subject.id|default:'' }}', '{{ v.title|escapejs }}', '{{ v.description|escapejs }}', '{{ v.youtube_url|escapejs }}')">
-                                    <i class="fa-solid fa-pen-to-square"></i> Edit
-                                </button>
-                                <form method="POST" action="{% url 'admin_recorded_classes' %}" class="d-inline" onsubmit="event.preventDefault(); if(confirm('Delete video?')) submitFormAjax(this);">
-                                    {% csrf_token %}
-                                    <input type="hidden" name="action" value="delete_video">
-                                    <input type="hidden" name="id" value="{{ v.id }}">
-                                    <button type="submit" class="btn btn-sm btn-outline-danger"><i class="fa-solid fa-trash"></i></button>
-                                </form>
-                            </div>
-                        </div>
-                        {% empty %}
-                        <div class="text-center text-muted py-3 small">No recorded videos for this course yet. Click "Upload a video" above.</div>
+    <!-- Course Selector & Load Button -->
+    <div class="card-custom mb-4">
+        <div class="card-body-custom p-3">
+            <div class="row g-3 align-items-end">
+                <div class="col-md-9">
+                    <label for="selectCourse" class="form-label fw-semibold">Select Course</label>
+                    <select id="selectCourse" class="form-select">
+                        <option value="" disabled selected>Choose a Course...</option>
+                        {% for c in courses %}
+                            <option value="{{ c.id }}">{{ c.name }}</option>
                         {% endfor %}
-                    </div>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <button type="button" class="btn btn-primary-custom w-100" id="loadVideosBtn">
+                        <i class="fa-solid fa-sync me-1"></i> Load Videos
+                    </button>
                 </div>
             </div>
         </div>
-        {% empty %}
-        <div class="col-12 text-center text-muted py-5 card-custom">No courses found. Please add a course first under Course settings.</div>
-        {% endfor %}
+    </div>
+
+    <!-- Loaded Videos Section -->
+    <div id="videosContainer">
+        <div class="card-custom p-5 text-center text-muted">
+            <i class="fa-solid fa-graduation-cap fa-3x mb-3 text-secondary"></i>
+            <h5>Select a course and click "Load Videos" to manage recorded classes</h5>
+        </div>
     </div>
 </div>
 
@@ -87,13 +62,18 @@
                 <input type="hidden" name="action" value="create_video">
                 <div class="modal-body">
                     <div class="mb-3">
-                        <label class="form-label fw-semibold">Target Course *</label>
-                        <select name="course_id" class="form-select" required>
-                            <option value="">-- Select Course --</option>
+                        <label class="form-label fw-semibold">Target Course(s) *</label>
+                        <div class="border rounded p-3 bg-white" style="max-height: 150px; overflow-y: auto;">
                             {% for c in courses %}
-                                <option value="{{ c.id }}">{{ c.name }}</option>
+                            <div class="form-check mb-2">
+                                <input class="form-check-input" type="checkbox" name="course_ids" value="{{ c.id }}" id="course_{{ c.id }}">
+                                <label class="form-check-label" for="course_{{ c.id }}">
+                                    {{ c.name }}
+                                </label>
+                            </div>
                             {% endfor %}
-                        </select>
+                        </div>
+                        <small class="text-muted">Select one or more courses to associate this video with.</small>
                     </div>
 
                     <div class="mb-3">
@@ -428,6 +408,140 @@
                 closeVideoModal();
             });
         }
+
+        // Dynamic loading of recorded videos
+        const loadBtn = document.getElementById('loadVideosBtn');
+        if (loadBtn) {
+            loadBtn.addEventListener('click', function() {
+                const courseId = document.getElementById('selectCourse').value;
+                if (!courseId) {
+                    showToast('Please select a course first.', 'warning');
+                    return;
+                }
+
+                const container = document.getElementById('videosContainer');
+                container.innerHTML = `
+                    <div class="text-center py-5">
+                        <div class="spinner-border text-primary" role="status"></div>
+                        <p class="text-muted mt-2">Loading videos...</p>
+                    </div>
+                `;
+
+                fetch(`/admin/recorded-classes/get-videos/${courseId}/`)
+                .then(res => res.json())
+                .then(data => {
+                    if (!data.success) {
+                        container.innerHTML = `<div class="alert alert-danger">${data.error || 'Failed to load videos.'}</div>`;
+                        return;
+                    }
+
+                    const videos = data.videos;
+                    if (videos.length === 0) {
+                        container.innerHTML = `
+                            <div class="card-custom p-5 text-center text-muted">
+                                <i class="fa-solid fa-video-slash fa-3x mb-3 text-secondary"></i>
+                                <h5>No recorded videos found for this course</h5>
+                                <p class="small mb-0">Click "Upload a video" above to add one.</p>
+                            </div>
+                        `;
+                        return;
+                    }
+
+                    const grouped = {};
+                    videos.forEach(v => {
+                        const subName = v.subject_name || 'General / No Subject';
+                        if (!grouped[subName]) grouped[subName] = [];
+                        grouped[subName].push(v);
+                    });
+
+                    let tabsHtml = `<ul class="nav nav-pills mb-4" id="subjectTabs" role="tablist">`;
+                    let contentHtml = `<div class="tab-content" id="subjectTabsContent">`;
+
+                    let isFirst = true;
+                    Object.keys(grouped).forEach((subName, index) => {
+                        const tabId = `tab-${index}`;
+                        const activeClass = isFirst ? 'active' : '';
+                        const selectedAttr = isFirst ? 'true' : 'false';
+
+                        tabsHtml += `
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link ${activeClass} fw-semibold me-2 mb-2" id="${tabId}-tab" data-bs-toggle="pill" data-bs-target="#${tabId}" type="button" role="tab" aria-controls="${tabId}" aria-selected="${selectedAttr}">
+                                    ${subName} <span class="badge bg-secondary ms-1">${grouped[subName].length}</span>
+                                </button>
+                            </li>
+                        `;
+
+                        let tableRows = '';
+                        grouped[subName].forEach(v => {
+                            tableRows += `
+                                <tr>
+                                    <td class="align-middle fw-semibold">${v.title}</td>
+                                    <td class="align-middle text-muted small">${v.description || 'No description'}</td>
+                                    <td class="align-middle">
+                                        <span class="badge bg-danger"><i class="fa-brands fa-youtube me-1"></i> YouTube</span>
+                                    </td>
+                                    <td class="align-middle text-muted small">${v.created_at}</td>
+                                    <td class="align-middle text-end">
+                                        <div class="d-inline-flex gap-1">
+                                            <button class="btn btn-sm btn-outline-info" onclick="openViewVideoModal('${v.id}', '${escapeHtml(v.title)}', '${escapeHtml(v.description || '')}')">
+                                                <i class="fa-solid fa-eye"></i> View
+                                            </button>
+                                            <button class="btn btn-sm btn-outline-primary" onclick="openEditVideoModal('${v.id}', '${courseId}', '${v.subject_id || ''}', '${escapeHtml(v.title)}', '${escapeHtml(v.description || '')}', '${escapeHtml(v.youtube_url)}')">
+                                                <i class="fa-solid fa-pen-to-square"></i> Edit
+                                            </button>
+                                            <form method="POST" action="{% url 'admin_recorded_classes' %}" class="d-inline" onsubmit="event.preventDefault(); if(confirm('Delete video?')) submitFormAjax(this, { reload: false, onSuccess: () => { showToast('Video deleted', 'success'); document.getElementById('loadVideosBtn').click(); } });">
+                                                {% csrf_token %}
+                                                <input type="hidden" name="action" value="delete_video">
+                                                <input type="hidden" name="id" value="${v.id}">
+                                                <button type="submit" class="btn btn-sm btn-outline-danger"><i class="fa-solid fa-trash"></i></button>
+                                            </form>
+                                        </div>
+                                    </td>
+                                </tr>
+                            `;
+                        });
+
+                        const activeTabPane = isFirst ? 'show active' : '';
+                        contentHtml += `
+                            <div class="tab-pane fade ${activeTabPane}" id="${tabId}" role="tabpanel" aria-labelledby="${tabId}-tab">
+                                <div class="table-responsive">
+                                    <table class="table table-hover border align-middle">
+                                        <thead class="table-light">
+                                            <tr>
+                                                <th style="width: 25%;">Video Title</th>
+                                                <th style="width: 35%;">Description</th>
+                                                <th style="width: 15%;">Platform</th>
+                                                <th style="width: 15%;">Date Added</th>
+                                                <th style="width: 10%;" class="text-end">Actions</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            ${tableRows}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        `;
+
+                        isFirst = false;
+                    });
+
+                    tabsHtml += `</ul>`;
+                    contentHtml += `</div>`;
+
+                    container.innerHTML = tabsHtml + contentHtml;
+                })
+                .catch(err => {
+                    console.error(err);
+                    container.innerHTML = `<div class="alert alert-danger">Connection error. Could not retrieve videos.</div>`;
+                });
+            });
+        }
     });
+
+    function escapeHtml(str) {
+        if (!str) return '';
+        return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+    }
 </script>
 {% endblock %}

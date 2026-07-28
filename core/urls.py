@@ -17,6 +17,7 @@ urlpatterns = [
     path('admin/academics/', views.admin_academics, name='admin_academics'),
     path('admin/activities/', views.admin_activities, name='admin_activities'),
     path('admin/recorded-classes/', views.admin_recorded_classes, name='admin_recorded_classes'),
+    path('admin/recorded-classes/get-videos/<int:course_id>/', views.admin_get_course_videos, name='admin_get_course_videos'),
 
     # Teacher Dashboard & Management
     path('teacher/', views.teacher_dashboard, name='teacher_dashboard'),

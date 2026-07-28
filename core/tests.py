@@ -416,3 +416,94 @@ class ComprehensiveSystemTest(TestCase):
         self.assertTrue(res_close.json()['success'])
 
         print("[✓] Test 08: YouTube secure player flow, start, heartbeat, and close verified.")
+
+    def test_09_new_enhancements(self):
+        # 1. Test Multiple-subject Teacher Assignments
+        self.client.login(username='admin_user', password='adminpassword')
+        subject2 = Subject.objects.create(name='Chemistry')
+        res = self.client.post(reverse('admin_academics'), {
+            'action': 'assign_teacher',
+            'teacher_id': self.teacher.id,
+            'course_id': self.course.id,
+            'batch_id': self.batch.id,
+            'subject_ids': [self.subject.id, subject2.id]
+        })
+        self.assertEqual(res.status_code, 302)
+        # Check assignments exist
+        self.assertTrue(TeacherAssignment.objects.filter(teacher=self.teacher, course=self.course, batch=self.batch, subject=self.subject).exists())
+        self.assertTrue(TeacherAssignment.objects.filter(teacher=self.teacher, course=self.course, batch=self.batch, subject=subject2).exists())
+
+        # 2. Test Video Upload to Multiple Courses
+        course2 = Course.objects.create(name='Chemistry Course')
+        res_vid = self.client.post(reverse('admin_recorded_classes'), {
+            'action': 'create_video',
+            'course_ids': [self.course.id, course2.id],
+            'subject_id': self.subject.id,
+            'title': 'Dual Lecture Video',
+            'youtube_url': 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
+        })
+        self.assertEqual(res_vid.status_code, 302)
+        # Verify both videos are created
+        self.assertEqual(RecordedVideo.objects.filter(title='Dual Lecture Video').count(), 2)
+        self.assertTrue(RecordedVideo.objects.filter(course=self.course, title='Dual Lecture Video').exists())
+        self.assertTrue(RecordedVideo.objects.filter(course=course2, title='Dual Lecture Video').exists())
+
+        # 3. Test AJAX view to get course videos
+        res_ajax = self.client.get(reverse('admin_get_course_videos', kwargs={'course_id': self.course.id}))
+        self.assertEqual(res_ajax.status_code, 200)
+        data = res_ajax.json()
+        self.assertTrue(data['success'])
+        self.assertTrue(len(data['videos']) > 0)
+        video_titles = [v['title'] for v in data['videos']]
+        self.assertIn('Dual Lecture Video', video_titles)
+
+        # 4. Test Weekly Recap Exam status flow (not auto-graded instantly)
+        student_user = User.objects.create_user(
+            username='student_weekly_flow',
+            email='weekly_flow@student.com',
+            password='password123',
+            role=User.Role.STUDENT,
+            is_approved=True,
+            phone='1234567890'
+        )
+        sp = StudentProfile.objects.create(user=student_user, course=self.course, batch=self.batch)
+        
+        # Create a WEEKLY_QUIZ exam (renamed to Weekly Recap Exam)
+        exam = Exam.objects.create(
+            title='Weekly Recap Test 1',
+            exam_type=Exam.ExamType.WEEKLY_QUIZ,
+            course=self.course,
+            batch=self.batch,
+            subject=self.subject,
+            teacher=self.teacher,
+            total_marks=20,
+            scheduled_at=timezone.now() + datetime.timedelta(hours=1)
+        )
+        q1 = ExamQuestion.objects.create(
+            exam=exam,
+            question_text='MCQ question',
+            question_type=ExamQuestion.QuestionType.RADIO,
+            marks=10,
+            options=['A', 'B', 'C', 'D'],
+            correct_option=0
+        )
+        q2 = ExamQuestion.objects.create(
+            exam=exam,
+            question_text='Upload PDF answer',
+            question_type=ExamQuestion.QuestionType.FILE,
+            marks=10
+        )
+
+        self.client.login(username='student_weekly_flow', password='password123')
+        # Submit the exam
+        take_res = self.client.post(reverse('take_exam', kwargs={'exam_id': exam.id}), {
+            f'question_{q1.id}': 0,
+        })
+        self.assertEqual(take_res.status_code, 302)
+        
+        submission = ExamSubmission.objects.get(exam=exam, student=sp)
+        # Verify status is SUBMITTED and NOT EVALUATED (not auto-graded/published instantly)
+        self.assertEqual(submission.status, ExamSubmission.Status.SUBMITTED)
+        self.assertFalse(submission.is_published)
+
+        print("[✓] Test 09: New enhancements (multiple-subject assignments, multi-course video upload, AJAX views, and Weekly Recap non-auto-grading flow) verified.")

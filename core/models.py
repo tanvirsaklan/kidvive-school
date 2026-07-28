@@ -168,7 +168,7 @@ class AssignmentSubmission(models.Model):
 class Exam(models.Model):
     class ExamType(models.TextChoices):
         DAILY_QUICK = 'DAILY_QUICK', 'Daily Quick Test'
-        WEEKLY_QUIZ = 'WEEKLY_QUIZ', 'Weekly Quiz Test'
+        WEEKLY_QUIZ = 'WEEKLY_QUIZ', 'Weekly Recap Exam'
         MONTHLY_RECAP = 'MONTHLY_RECAP', 'Monthly Recap Test'
 
     class WeeklySubtype(models.TextChoices):

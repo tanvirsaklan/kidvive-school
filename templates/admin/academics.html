@@ -276,13 +276,17 @@
                         </select>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label fw-semibold">Subject</label>
-                        <select name="subject_id" class="form-select" required>
-                            <option value="" selected disabled>Select Subject...</option>
+                        <label class="form-label fw-semibold">Subjects *</label>
+                        <div class="border rounded p-3 bg-white" style="max-height: 200px; overflow-y: auto;">
                             {% for s in subjects %}
-                            <option value="{{ s.id }}">{{ s.name }}</option>
+                            <div class="form-check mb-2">
+                                <input class="form-check-input" type="checkbox" name="subject_ids" value="{{ s.id }}" id="subject_{{ s.id }}">
+                                <label class="form-check-label" for="subject_{{ s.id }}">
+                                    {{ s.name }}
+                                </label>
+                            </div>
                             {% endfor %}
-                        </select>
+                        </div>
                     </div>
                 </div>
                 <div class="modal-footer"><button type="submit" class="btn btn-success-custom">Assign</button></div>

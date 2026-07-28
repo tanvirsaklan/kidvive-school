@@ -24,7 +24,7 @@
     <div class="row g-4 mb-4">
         <!-- Next Live Class Card -->
         <div class="col-md-3">
-            <div class="card-custom h-100 border-start border-4 border-primary">
+            <div class="card-custom card-bg-c2 h-100 border-start border-4 border-primary">
                 <div class="card-body-custom">
                     <div class="d-flex justify-content-between align-items-start mb-2">
                         <span class="badge bg-primary">Upcoming Live Classes</span>
@@ -52,7 +52,7 @@
 
         <!-- Recorded Classes Card -->
         <div class="col-md-3">
-            <div class="card-custom h-100 border-start border-4 border-purple">
+            <div class="card-custom card-bg-c3 h-100 border-start border-4 border-custom-purple">
                 <div class="card-body-custom d-flex flex-column justify-content-between">
                     <div>
                         <div class="d-flex justify-content-between align-items-start mb-2">
@@ -69,7 +69,7 @@
 
         <!-- Assignments Card -->
         <div class="col-md-3">
-            <div class="card-custom h-100 border-start border-4 border-warning">
+            <div class="card-custom card-bg-c4 h-100 border-start border-4 border-warning">
                 <div class="card-body-custom d-flex flex-column justify-content-between">
                     <div>
                         <div class="d-flex justify-content-between align-items-start mb-2">
@@ -86,7 +86,7 @@
 
         <!-- Exams Card -->
         <div class="col-md-3">
-            <div class="card-custom h-100 border-start border-4 border-success">
+            <div class="card-custom card-bg-c1 h-100 border-start border-4 border-success">
                 <div class="card-body-custom d-flex flex-column justify-content-between">
                     <div>
                         <div class="d-flex justify-content-between align-items-start mb-2">
@@ -114,27 +114,27 @@
                 <div class="card-body-custom">
                     <div class="row g-2">
                         <div class="col-6">
-                            <div class="p-2 border rounded-3 text-center bg-light">
-                                <span class="small text-muted d-block mb-1 fw-bold text-uppercase" style="font-size: 0.65rem;">Success Score (SS)</span>
+                            <div class="p-2 border rounded-3 text-center card-bg-c1">
+                                <span class="small text-muted d-block mb-1 fw-bold text-uppercase" style="font-size: 0.65rem;">Success Score</span>
                                 <h4 class="fw-bold text-primary mb-0" style="font-size: 1.2rem;">{{ overall_performance }}%</h4>
                             </div>
                         </div>
                         <div class="col-6">
-                            <div class="p-2 border rounded-3 text-center bg-light">
-                                <span class="small text-muted d-block mb-1 fw-bold text-uppercase" style="font-size: 0.65rem;">Growth (LGS)</span>
+                            <div class="p-2 border rounded-3 text-center card-bg-c2">
+                                <span class="small text-muted d-block mb-1 fw-bold text-uppercase" style="font-size: 0.65rem;">Growth Score</span>
                                 <h4 class="fw-bold text-success mb-0" style="font-size: 1.2rem;">{{ lgs_str }}</h4>
                             </div>
                         </div>
                         <div class="col-6">
-                            <div class="p-2 border rounded-3 text-center bg-light">
-                                <span class="small text-muted d-block mb-1 fw-bold text-uppercase" style="font-size: 0.65rem;">Consistency (LCS)</span>
+                            <div class="p-2 border rounded-3 text-center card-bg-c4">
+                                <span class="small text-muted d-block mb-1 fw-bold text-uppercase" style="font-size: 0.65rem;">Consistency Score</span>
                                 <h4 class="fw-bold text-warning mb-0" style="font-size: 1.2rem;">{{ lcs }}%</h4>
                             </div>
                         </div>
                         <div class="col-6">
-                            <div class="p-2 border rounded-3 text-center bg-light">
+                            <div class="p-2 border rounded-3 text-center card-bg-c3">
                                 <span class="small text-muted d-block mb-1 fw-bold text-uppercase" style="font-size: 0.65rem;">Batch Rank</span>
-                                <h4 class="fw-bold text-dark mb-0" style="font-size: 1.2rem;">#{{ ranking_metrics.rank }} / {{ ranking_metrics.total_students }}</h4>
+                                <h4 class="fw-bold text-black mb-0" style="font-size: 1.2rem;">#{{ ranking_metrics.rank }} / {{ ranking_metrics.total_students }}</h4>
                             </div>
                         </div>
                         <div class="col-6">
@@ -144,7 +144,7 @@
                             </div>
                         </div>
                         <div class="col-6">
-                            <div class="p-2 border rounded-3 text-center bg-light">
+                            <div class="p-2 border rounded-3 text-center card-bg-c6">
                                 <span class="small text-muted d-block mb-1 fw-bold text-uppercase" style="font-size: 0.65rem;">Weak Subjects</span>
                                 <span class="small fw-bold text-danger d-block text-truncate" title="{% if weak_subjects %}{{ weak_subjects|join:', ' }}{% else %}None{% endif %}" style="font-size: 0.75rem; line-height: 2;">
                                     {% if weak_subjects %}
@@ -170,14 +170,67 @@
                 </div>
             </div>
 
-            <!-- Subject Pie Chart Card -->
-            <div class="card-custom">
+            <!-- Attended / Participation Summary Card -->
+            <div class="card-custom mb-4">
                 <div class="card-header-custom bg-light">
-                    <span><i class="fa-solid fa-chart-pie text-indigo me-2"></i> Subject Averages Breakdown</span>
+                    <span><i class="fa-solid fa-square-check text-success me-2"></i> Attendance & Submission Stats</span>
                 </div>
                 <div class="card-body-custom">
-                    <div style="height: 250px; position: relative;">
-                        <canvas id="subjectPieChart"></canvas>
+                    <div class="row g-3">
+                        <div class="col-6">
+                            <div class="p-3 border rounded-3 text-center bg-primary-subtle shadow-sm">
+                                <span class="small text-muted d-block mb-1 fw-bold text-uppercase" style="font-size: 0.7rem;">Daily Quiz</span>
+                                <h5 class="fw-bold text-primary mb-0">{{ submitted_daily_quizzes }} / {{ total_daily_quizzes }}</h5>
+                                <span class="small text-muted" style="font-size: 0.7rem;">Attended</span>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="p-3 border rounded-3 text-center bg-warning-subtle shadow-sm">
+                                <span class="small text-muted d-block mb-1 fw-bold text-uppercase" style="font-size: 0.7rem;">Weekly Test</span>
+                                <h5 class="fw-bold text-warning mb-0">{{ submitted_weekly_quizzes }} / {{ total_weekly_quizzes }}</h5>
+                                <span class="small text-muted" style="font-size: 0.7rem;">Attended</span>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="p-3 border rounded-3 text-center bg-success-subtle shadow-sm">
+                                <span class="small text-muted d-block mb-1 fw-bold text-uppercase" style="font-size: 0.7rem;">Monthly Test</span>
+                                <h5 class="fw-bold text-success mb-0">{{ submitted_monthly_quizzes }} / {{ total_monthly_quizzes }}</h5>
+                                <span class="small text-muted" style="font-size: 0.7rem;">Attended</span>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="p-3 border rounded-3 text-center card-bg-c6 shadow-sm">
+                                <span class="small text-muted d-block mb-1 fw-bold text-uppercase" style="font-size: 0.7rem;">Assignments</span>
+                                <h5 class="fw-bold text-purple mb-0">{{ submitted_assignments_val }} / {{ total_assignments_val }}</h5>
+                                <span class="small text-muted" style="font-size: 0.7rem;">Attended</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Subject Performance breakdown (previously Pie Chart) -->
+            <div class="card-custom">
+                <div class="card-header-custom bg-light">
+                    <span><i class="fa-solid fa-chart-bar text-indigo me-2"></i> Subject Performance Breakdown</span>
+                </div>
+                <div class="card-body-custom">
+                    <div class="subject-progress-bars">
+                        {% if pie_labels %}
+                            {% for subject_name, score in subject_averages.items %}
+                            <div class="mb-3">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <span class="fw-semibold text-dark small">{{ subject_name }}</span>
+                                    <span class="fw-bold text-indigo small">{{ score }}%</span>
+                                </div>
+                                <div class="progress" style="height: 10px;">
+                                    <div class="progress-bar bg-indigo" role="progressbar" style="width: {{ score }}%;" aria-valuenow="{{ score }}" aria-valuemin="0" aria-valuemax="100"></div>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        {% else %}
+                            <div class="text-center text-muted py-5">No subjects linked or graded yet.</div>
+                        {% endif %}
                     </div>
                 </div>
             </div>
@@ -197,14 +250,34 @@
                 </div>
             </div>
 
-            <!-- Attendance Bar Chart -->
+            <!-- Attendance Bar Chart & Details List -->
             <div class="card-custom">
                 <div class="card-header-custom">
-                    <span><i class="fa-solid fa-calendar-check text-success me-2"></i> Attendance Chart (Last 7 Live Classes)</span>
+                    <span><i class="fa-solid fa-calendar-check text-success me-2"></i> Attendance Details (Last 7 Classes)</span>
                 </div>
                 <div class="card-body-custom">
-                    <div style="height: 250px;">
+                    <div style="height: 200px;" class="mb-3">
                         <canvas id="attendanceBarChart"></canvas>
+                    </div>
+                    <div class="border-top pt-3">
+                        <h6 class="fw-bold mb-2 text-dark" style="font-size: 0.9rem;">Class Attendance History:</h6>
+                        <div class="list-group list-group-flush" style="max-height: 200px; overflow-y: auto;">
+                            {% for item in dashboard_attendance %}
+                            <div class="list-group-item px-0 py-2 d-flex justify-content-between align-items-center">
+                                <div>
+                                    <span class="fw-semibold text-dark" style="font-size: 0.85rem;">{{ item.class_name }}</span>
+                                    <span class="text-muted small" style="font-size: 0.75rem;">| Batch: {{ item.batch_name }}</span>
+                                    <span class="text-muted small" style="font-size: 0.75rem;">| Topic: {{ item.subject_title }}</span>
+                                    <span class="text-muted d-block small" style="font-size: 0.75rem;">{{ item.date }}</span>
+                                </div>
+                                <span class="badge {% if item.status == 'Present' %}bg-success{% else %}bg-danger{% endif %}" style="font-size: 0.75rem;">
+                                    {{ item.status }}
+                                </span>
+                            </div>
+                            {% empty %}
+                            <div class="text-center text-muted py-2 small">No attendance records found.</div>
+                            {% endfor %}
+                        </div>
                     </div>
                 </div>
             </div>
@@ -225,53 +298,11 @@
             document.getElementById('studentPerfChart').parentNode.innerHTML = '<div class="text-center text-muted py-5">No evaluated exam results yet for this month.</div>';
         }
 
-        // 2. Pie Chart: Subject Average Scores
-        const pieLabels = {{ pie_labels|safe }};
-        const pieData = {{ pie_data|safe }};
-        const pieCtx = document.getElementById('subjectPieChart');
-        if (pieCtx && typeof Chart !== 'undefined') {
-            if (pieLabels.length > 0) {
-                new Chart(pieCtx, {
-                    type: 'pie',
-                    data: {
-                        labels: pieLabels,
-                        datasets: [{
-                            data: pieData,
-                            backgroundColor: [
-                                '#4f46e5', '#06b6d4', '#10b981', '#f59e0b', '#8b5cf6', 
-                                '#ef4444', '#ec4899', '#3b82f6', '#14b8a6', '#f43f5e'
-                            ]
-                        }]
-                    },
-                    options: {
-                        responsive: true,
-                        maintainAspectRatio: false,
-                        plugins: {
-                            legend: { 
-                                position: 'right',
-                                labels: {
-                                    boxWidth: 12,
-                                    font: { size: 11 }
-                                }
-                            },
-                            tooltip: {
-                                callbacks: {
-                                    label: function(context) {
-                                        return ` ${context.label}: ${context.parsed}%`;
-                                    }
-                                }
-                            }
-                        }
-                    }
-                });
-            } else {
-                pieCtx.parentNode.innerHTML = '<div class="text-center text-muted py-5">No subjects linked or graded yet.</div>';
-            }
-        }
 
         // 3. Bar Chart: Attendance for Last 7 Live Classes
         const attLabels = {{ att_labels|safe }};
         const attData = {{ att_data|safe }};
+        const attTooltips = {{ att_tooltips|safe }};
         const attCtx = document.getElementById('attendanceBarChart');
         if (attCtx && typeof Chart !== 'undefined') {
             if (attLabels.length > 0) {
@@ -293,6 +324,10 @@
                             legend: { display: false },
                             tooltip: {
                                 callbacks: {
+                                    title: function(context) {
+                                        const index = context[0].dataIndex;
+                                        return attTooltips[index] || '';
+                                    },
                                     label: function(context) {
                                         return context.parsed.y === 1 ? 'Present' : 'Absent';
                                     }

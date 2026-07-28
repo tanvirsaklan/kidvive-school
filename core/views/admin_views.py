@@ -322,15 +322,28 @@ def admin_academics(request):
             teacher_id = request.POST.get('teacher_id')
             course_id = request.POST.get('course_id')
             batch_id = request.POST.get('batch_id')
+            subject_ids = request.POST.getlist('subject_ids')
             subject_id = request.POST.get('subject_id')
             
             teacher = get_object_or_404(User, id=teacher_id, role=User.Role.TEACHER)
             course = get_object_or_404(Course, id=course_id)
             batch = get_object_or_404(Batch, id=batch_id)
-            sub = get_object_or_404(Subject, id=subject_id)
             
-            TeacherAssignment.objects.get_or_create(teacher=teacher, course=course, batch=batch, subject=sub)
-            messages.success(request, f"Teacher assigned to {course.name} Batch {batch.name} for {sub.name}.")
+            assigned_subs = []
+            if subject_ids:
+                for sub_id in subject_ids:
+                    sub = get_object_or_404(Subject, id=sub_id)
+                    TeacherAssignment.objects.get_or_create(teacher=teacher, course=course, batch=batch, subject=sub)
+                    assigned_subs.append(sub.name)
+            elif subject_id:
+                sub = get_object_or_404(Subject, id=subject_id)
+                TeacherAssignment.objects.get_or_create(teacher=teacher, course=course, batch=batch, subject=sub)
+                assigned_subs.append(sub.name)
+            
+            if assigned_subs:
+                messages.success(request, f"Teacher assigned to {course.name} Batch {batch.name} for {', '.join(assigned_subs)}.")
+            else:
+                messages.warning(request, "No subjects were selected for assignment.")
 
         elif action in ['delete_class', 'delete_batch', 'delete_subject', 'delete_class_batch', 'delete_assignment']:
             item_id = request.POST.get('id')
@@ -439,22 +452,44 @@ def admin_recorded_classes(request):
         action = request.POST.get('action')
 
         if action == 'create_video':
+            course_ids = request.POST.getlist('course_ids')
             course_id = request.POST.get('course_id')
             subject_id = request.POST.get('subject_id')
             title = request.POST.get('title', '').strip()
             description = request.POST.get('description', '').strip()
             youtube_url = request.POST.get('youtube_url', '').strip()
 
-            course = get_object_or_404(Course, id=course_id)
             subject = get_object_or_404(Subject, id=subject_id) if subject_id else None
-            RecordedVideo.objects.create(
-                course=course,
-                subject=subject,
-                title=title,
-                description=description,
-                youtube_url=youtube_url
-            )
-            msg = f"Recorded video '{title}' added to course '{course.name}'."
+            
+            created_videos = []
+            if course_ids:
+                for c_id in course_ids:
+                    course = get_object_or_404(Course, id=c_id)
+                    v = RecordedVideo.objects.create(
+                        course=course,
+                        subject=subject,
+                        title=title,
+                        description=description,
+                        youtube_url=youtube_url
+                    )
+                    created_videos.append(v)
+            elif course_id:
+                course = get_object_or_404(Course, id=course_id)
+                v = RecordedVideo.objects.create(
+                    course=course,
+                    subject=subject,
+                    title=title,
+                    description=description,
+                    youtube_url=youtube_url
+                )
+                created_videos.append(v)
+
+            if created_videos:
+                course_names = ", ".join([v.course.name for v in created_videos])
+                msg = f"Recorded video '{title}' added to course(s) '{course_names}'."
+            else:
+                msg = "No courses were selected."
+            
             if is_ajax(request):
                 return JsonResponse({'success': True, 'message': msg})
             messages.success(request, msg)
@@ -497,3 +532,22 @@ def admin_recorded_classes(request):
         'subjects': subjects,
     }
     return render(request, 'admin/recorded_classes.html', context)
+
+
+@admin_required
+def admin_get_course_videos(request, course_id):
+    course = get_object_or_404(Course, id=course_id)
+    videos = RecordedVideo.objects.filter(course=course).select_related('subject').order_by('subject__name', '-created_at')
+    
+    videos_list = []
+    for v in videos:
+        videos_list.append({
+            'id': v.id,
+            'title': v.title,
+            'description': v.description,
+            'youtube_url': v.youtube_url,
+            'subject_id': v.subject.id if v.subject else None,
+            'subject_name': v.subject.name if v.subject else None,
+            'created_at': v.created_at.strftime('%Y-%m-%d %H:%M')
+        })
+    return JsonResponse({'success': True, 'videos': videos_list})

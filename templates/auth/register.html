@@ -44,12 +44,22 @@
 
                 <div class="col-md-6">
                     <label for="password" class="form-label fw-semibold">Password *</label>
-                    <input type="password" class="form-control" id="password" name="password" placeholder="••••••••" required>
+                    <div class="input-group">
+                        <input type="password" class="form-control" id="password" name="password" placeholder="••••••••" required>
+                        <button class="btn btn-outline-secondary toggle-password" type="button" data-target="password" style="border: 1px solid #ced4da; border-left: none; background: transparent;">
+                            <i class="fa-regular fa-eye text-muted"></i>
+                        </button>
+                    </div>
                 </div>
 
                 <div class="col-md-6">
                     <label for="confirm_password" class="form-label fw-semibold">Confirm Password *</label>
-                    <input type="password" class="form-control" id="confirm_password" name="confirm_password" placeholder="••••••••" required>
+                    <div class="input-group">
+                        <input type="password" class="form-control" id="confirm_password" name="confirm_password" placeholder="••••••••" required>
+                        <button class="btn btn-outline-secondary toggle-password" type="button" data-target="confirm_password" style="border: 1px solid #ced4da; border-left: none; background: transparent;">
+                            <i class="fa-regular fa-eye text-muted"></i>
+                        </button>
+                    </div>
                 </div>
             </div>
 
@@ -65,4 +75,25 @@
         </div>
     </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.querySelectorAll('.toggle-password').forEach(button => {
+    button.addEventListener('click', function () {
+        const targetId = this.getAttribute('data-target');
+        const input = document.getElementById(targetId);
+        const icon = this.querySelector('i');
+        if (input.type === 'password') {
+            input.type = 'text';
+            icon.classList.remove('fa-eye');
+            icon.classList.add('fa-eye-slash');
+        } else {
+            input.type = 'password';
+            icon.classList.remove('fa-eye-slash');
+            icon.classList.add('fa-eye');
+        }
+    });
+});
+</script>
 {% endblock %}
