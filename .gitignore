@@ -13,3 +13,7 @@ implementation_plan.md
 **/e.md
 **/new-instruictions.md
 **/new.txt
+
+**/logs
+**/*.sock
+**/staticfiles
