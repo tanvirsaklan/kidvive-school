@@ -31,6 +31,7 @@
                             <th>Subject</th>
                             <th>Course & Batch</th>
                             <th>Scheduled Date</th>
+                            <th>Duration</th>
                             <th>Total Marks</th>
                             <th>Actions</th>
                         </tr>
@@ -50,6 +51,7 @@
                             <td><span class="badge bg-secondary">{{ e.subject.name }}</span></td>
                             <td><span class="badge bg-info text-dark">{{ e.course.name }} Batch {{ e.batch.name }}</span></td>
                             <td>{{ e.scheduled_at|date:"M d, Y h:i A" }}</td>
+                            <td><strong>{{ e.duration_minutes }} mins</strong></td>
                             <td><strong>{{ e.total_marks }}</strong></td>
                             <td>
                                 <script type="application/json" id="exam-questions-{{ e.id }}">
@@ -73,7 +75,7 @@
                                 <a href="{% url 'teacher_exam_submissions' e.id %}" class="btn btn-sm btn-outline-success me-1">
                                     <i class="fa-solid fa-list-check me-1"></i> Grade submissions
                                 </a>
-                                <button class="btn btn-sm btn-outline-primary me-1" onclick="openEditTeacherExamModal('{{ e.id }}', '{{ e.title|escapejs }}', '{{ e.scheduled_at|date:"Y-m-d\TH:i" }}', '{{ e.exam_type }}', '{{ e.weekly_subtype|default:'' }}')">
+                                <button class="btn btn-sm btn-outline-primary me-1" onclick="openEditTeacherExamModal('{{ e.id }}', '{{ e.title|escapejs }}', '{{ e.scheduled_at|date:"Y-m-d\TH:i" }}', '{{ e.exam_type }}', '{{ e.weekly_subtype|default:'' }}', '{{ e.duration_minutes }}')">
                                     <i class="fa-solid fa-pen-to-square"></i> Edit
                                 </button>
                                 <a href="{% url 'teacher_exam_submissions' e.id %}" class="btn btn-sm btn-outline-success rounded-pill fw-semibold">
@@ -137,6 +139,10 @@
                         <div class="col-md-6">
                             <label class="form-label fw-semibold">Scheduled Date & Time *</label>
                             <input type="datetime-local" name="scheduled_at" class="form-control" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Duration (Minutes) *</label>
+                            <input type="number" name="duration_minutes" class="form-control" value="5" min="1" required>
                         </div>
                     </div>
 
@@ -207,6 +213,10 @@
                         <div class="col-md-6">
                             <label class="form-label fw-semibold">Scheduled Date & Time</label>
                             <input type="datetime-local" name="scheduled_at" id="edit_t_exam_scheduled" class="form-control">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Duration (Minutes) *</label>
+                            <input type="number" name="duration_minutes" id="edit_t_exam_duration" class="form-control" min="1" required>
                         </div>
                         <div class="col-md-6" id="edit_weekly_subtype_container" style="display: none;">
                             <label class="form-label fw-semibold">Weekly Subtype *</label>
@@ -381,10 +391,11 @@
         submitFormAjax(document.getElementById('createExamForm'));
     }
 
-    function openEditTeacherExamModal(id, title, scheduledAt, examType, weeklySubtype) {
+    function openEditTeacherExamModal(id, title, scheduledAt, examType, weeklySubtype, durationMinutes) {
         document.getElementById('edit_t_exam_id').value = id;
         document.getElementById('edit_t_exam_title').value = title;
         document.getElementById('edit_t_exam_scheduled').value = scheduledAt;
+        document.getElementById('edit_t_exam_duration').value = durationMinutes || 5;
         
         const subContainer = document.getElementById('edit_weekly_subtype_container');
         const subSelect = document.getElementById('edit_weekly_subtype_select');

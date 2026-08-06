@@ -6,11 +6,17 @@
 {% block content %}
 <div class="container-fluid px-0" style="max-width: 800px;">
     <div class="card-custom mb-4">
-        <div class="card-header-custom bg-primary text-white">
+        <div class="card-header-custom bg-primary text-white d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div>
                 <h4 class="fw-bold mb-1"><i class="fa-solid fa-file-signature me-2"></i> {{ exam.title }}</h4>
                 <span class="badge bg-light text-primary me-2">{{ exam.get_exam_type_display }}</span>
                 <span class="small">Total Marks: {{ exam.total_marks }}</span>
+            </div>
+            <div class="text-end">
+                <div class="p-2 bg-white text-dark rounded shadow-sm d-inline-flex align-items-center fw-bold" id="exam-timer-container" style="font-size: 1.1rem; min-width: 140px; justify-content: center; border: 2px solid #eaeaea; transition: all 0.3s ease;">
+                    <i class="fa-regular fa-clock me-2 text-primary" id="timer-icon" style="transition: all 0.3s ease;"></i>
+                    <span id="exam-timer">--:--</span>
+                </div>
             </div>
         </div>
         <div class="card-body-custom">
@@ -52,4 +58,117 @@
         </div>
     </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<style>
+@keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.6; transform: scale(1.05); }
+}
+.timer-pulse {
+    animation: pulse 1s infinite;
+}
+@keyframes fast-pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.4; transform: scale(1.1); }
+}
+.timer-fast-pulse {
+    animation: fast-pulse 0.5s infinite;
+}
+</style>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    let remainingSeconds = {{ remaining_seconds }};
+    const timerEl = document.getElementById('exam-timer');
+    const containerEl = document.getElementById('exam-timer-container');
+    const iconEl = document.getElementById('timer-icon');
+    const form = document.querySelector('form');
+
+    function updateTimerDisplay() {
+        if (remainingSeconds <= 0) {
+            timerEl.textContent = "00:00";
+            containerEl.style.borderColor = "#dc3545";
+            containerEl.style.color = "#dc3545";
+            iconEl.className = "fa-solid fa-hourglass-end me-2 text-danger";
+            return;
+        }
+
+        const mins = Math.floor(remainingSeconds / 60);
+        const secs = remainingSeconds % 60;
+        const minsStr = mins.toString().padStart(2, '0');
+        const secsStr = secs.toString().padStart(2, '0');
+        timerEl.textContent = `${minsStr}:${secsStr}`;
+
+        // Change color based on remaining time
+        if (remainingSeconds <= 30) {
+            // Under 30 seconds: fast pulsating red
+            containerEl.style.borderColor = "#dc3545";
+            containerEl.style.color = "#dc3545";
+            iconEl.className = "fa-regular fa-clock me-2 text-danger";
+            containerEl.className = "p-2 bg-white text-danger rounded shadow-sm d-inline-flex align-items-center fw-bold timer-fast-pulse";
+        } else if (remainingSeconds <= 60) {
+            // Under 1 minute: normal pulsating red
+            containerEl.style.borderColor = "#dc3545";
+            containerEl.style.color = "#dc3545";
+            iconEl.className = "fa-regular fa-clock me-2 text-danger";
+            containerEl.className = "p-2 bg-white text-danger rounded shadow-sm d-inline-flex align-items-center fw-bold timer-pulse";
+        } else if (remainingSeconds <= 120) {
+            // Under 2 minutes: orange
+            containerEl.style.borderColor = "#ffc107";
+            containerEl.style.color = "#ffc107";
+            iconEl.className = "fa-regular fa-clock me-2 text-warning";
+            containerEl.className = "p-2 bg-white text-warning rounded shadow-sm d-inline-flex align-items-center fw-bold";
+        } else {
+            // Normal: white background with primary border
+            containerEl.style.borderColor = "#0d6efd";
+            containerEl.style.color = "#212529";
+            iconEl.className = "fa-regular fa-clock me-2 text-primary";
+            containerEl.className = "p-2 bg-white text-dark rounded shadow-sm d-inline-flex align-items-center fw-bold";
+        }
+    }
+
+    updateTimerDisplay();
+
+    const interval = setInterval(function() {
+        remainingSeconds--;
+        updateTimerDisplay();
+
+        if (remainingSeconds <= 0) {
+            clearInterval(interval);
+            
+            // Show a non-blocking overlay that disables the page
+            const overlay = document.createElement('div');
+            overlay.style.position = 'fixed';
+            overlay.style.top = '0';
+            overlay.style.left = '0';
+            overlay.style.width = '100%';
+            overlay.style.height = '100%';
+            overlay.style.backgroundColor = 'rgba(0, 0, 0, 0.85)';
+            overlay.style.color = '#fff';
+            overlay.style.display = 'flex';
+            overlay.style.flexDirection = 'column';
+            overlay.style.justifyContent = 'center';
+            overlay.style.alignItems = 'center';
+            overlay.style.zIndex = '9999';
+            overlay.style.fontFamily = 'Inter, sans-serif';
+            overlay.innerHTML = `
+                <div class="text-center p-4 bg-dark border border-secondary rounded shadow-lg" style="max-width: 400px; border-radius: 12px !important;">
+                    <i class="fa-solid fa-hourglass-end text-danger mb-3" style="font-size: 3.5rem;"></i>
+                    <h3 class="fw-bold mb-2">Time's Up!</h3>
+                    <p class="text-muted mb-0">Your exam is being submitted automatically. Please wait...</p>
+                </div>
+            `;
+            document.body.appendChild(overlay);
+            
+            setTimeout(function() {
+                // Remove required from all inputs to prevent browser validation errors
+                form.querySelectorAll('[required]').forEach(input => input.removeAttribute('required'));
+                form.setAttribute('novalidate', '');
+                form.submit();
+            }, 1500);
+        }
+    }, 1000);
+});
+</script>
 {% endblock %}

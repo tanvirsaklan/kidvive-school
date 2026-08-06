@@ -507,3 +507,289 @@ class ComprehensiveSystemTest(TestCase):
         self.assertFalse(submission.is_published)
 
         print("[✓] Test 09: New enhancements (multiple-subject assignments, multi-course video upload, AJAX views, and Weekly Recap non-auto-grading flow) verified.")
+
+    def test_10_exam_timer_and_weekly_lgs(self):
+        import json
+        # 1. Test teacher creating an exam with custom duration_minutes
+        self.client.login(username='teacher_user', password='teacherpassword')
+        questions_data = [
+            {
+                'question_text': 'What is 2+2?',
+                'question_type': 'RADIO',
+                'marks': 10,
+                'options': ['3', '4', '5', '6'],
+                'correct_option': 1
+            }
+        ]
+        
+        response = self.client.post(reverse('teacher_exams'), {
+            'title': 'Timed Mathematics Quiz',
+            'exam_type': 'DAILY_QUICK',
+            'assignment_pair': f"{self.course.id}:{self.batch.id}:{self.subject.id}",
+            'scheduled_at': (timezone.localtime(timezone.now()) + datetime.timedelta(hours=1)).strftime('%Y-%m-%dT%H:%M'),
+            'duration_minutes': 8,
+            'questions_data': json.dumps(questions_data)
+        })
+        self.assertEqual(response.status_code, 302)
+        exam = Exam.objects.get(title='Timed Mathematics Quiz')
+        self.assertEqual(exam.duration_minutes, 8)
+
+        # Test teacher editing the exam's duration
+        edit_response = self.client.post(reverse('teacher_exams'), {
+            'action': 'edit_exam',
+            'id': exam.id,
+            'title': 'Timed Mathematics Quiz (Updated)',
+            'duration_minutes': 12,
+            'questions_data': json.dumps(questions_data)
+        })
+        self.assertEqual(edit_response.status_code, 302)
+        exam.refresh_from_db()
+        self.assertEqual(exam.title, 'Timed Mathematics Quiz (Updated)')
+        self.assertEqual(exam.duration_minutes, 12)
+
+        # 2. Test student taking the exam and timer calculations
+        student_user = User.objects.create_user(
+            username='student_timer_test',
+            email='timer@student.com',
+            password='password123',
+            role=User.Role.STUDENT,
+            is_approved=True,
+            phone='0987654321'
+        )
+        sp = StudentProfile.objects.create(user=student_user, course=self.course, batch=self.batch)
+        self.client.login(username='student_timer_test', password='password123')
+        
+        # GET take_exam - creates submission and computes remaining seconds
+        take_url = reverse('take_exam', kwargs={'exam_id': exam.id})
+        res_get = self.client.get(take_url)
+        self.assertEqual(res_get.status_code, 200)
+        self.assertIn('remaining_seconds', res_get.context)
+        # It should be close to 12 minutes * 60 = 720 seconds
+        self.assertGreater(res_get.context['remaining_seconds'], 710)
+        self.assertLessEqual(res_get.context['remaining_seconds'], 720)
+
+        # 3. Test backend auto-submission checking when time is expired
+        submission = ExamSubmission.objects.get(exam=exam, student=sp)
+        # Artificially set the creation/submitted time back in the past
+        submission.submitted_at = timezone.now() - datetime.timedelta(minutes=15)
+        submission.save()
+        
+        # Try to GET take_exam again. It should detect expired timer, auto-submit, and redirect.
+        res_get_expired = self.client.get(take_url)
+        self.assertEqual(res_get_expired.status_code, 302)
+        submission.refresh_from_db()
+        self.assertEqual(submission.status, ExamSubmission.Status.EVALUATED) # DAILY_QUICK gets auto-evaluated
+        
+        # 4. Test LGS score calculation logic (Week-based)
+        # Create week 1 and week 2 7-day recap exams and submissions for the student
+        exam_w1 = Exam.objects.create(
+            title='Week 1 Recap',
+            exam_type=Exam.ExamType.WEEKLY_QUIZ,
+            weekly_subtype=Exam.WeeklySubtype.RECAP_7_DAY,
+            course=self.course,
+            batch=self.batch,
+            subject=self.subject,
+            teacher=self.teacher,
+            total_marks=100,
+            scheduled_at=timezone.now() - datetime.timedelta(days=8)
+        )
+        sub_w1 = ExamSubmission.objects.create(
+            exam=exam_w1,
+            student=sp,
+            score=80.0,
+            percentage=80.0,
+            status=ExamSubmission.Status.EVALUATED,
+            is_published=True
+        )
+        
+        # Dashboard should say N/A with only 1 week of data
+        dash_res1 = self.client.get(reverse('student_dashboard'))
+        self.assertEqual(dash_res1.status_code, 200)
+        self.assertEqual(dash_res1.context['lgs_str'], 'N/A')
+
+        exam_w2 = Exam.objects.create(
+            title='Week 2 Recap',
+            exam_type=Exam.ExamType.WEEKLY_QUIZ,
+            weekly_subtype=Exam.WeeklySubtype.RECAP_7_DAY,
+            course=self.course,
+            batch=self.batch,
+            subject=self.subject,
+            teacher=self.teacher,
+            total_marks=100,
+            scheduled_at=timezone.now() # current week
+        )
+        sub_w2 = ExamSubmission.objects.create(
+            exam=exam_w2,
+            student=sp,
+            score=95.0,
+            percentage=95.0,
+            status=ExamSubmission.Status.EVALUATED,
+            is_published=True
+        )
+        
+        # Dashboard should now show growth: 95.0 - 80.0 = +15.0%
+        dash_res2 = self.client.get(reverse('student_dashboard'))
+        self.assertEqual(dash_res2.status_code, 200)
+        self.assertEqual(dash_res2.context['lgs_str'], '+15.0%')
+
+        # 5. Test student dashboard timers for upcoming deadlines
+        # Create upcoming live class, assignment, and exam
+        future_lc = LiveClass.objects.create(
+            title='Future Live Class',
+            course=self.course,
+            batch=self.batch,
+            teacher=self.teacher,
+            status=LiveClass.Status.SCHEDULED,
+            scheduled_at=timezone.now() + datetime.timedelta(days=2)
+        )
+        future_asgn = Assignment.objects.create(
+            title='Future Assignment',
+            course=self.course,
+            batch=self.batch,
+            subject=self.subject,
+            teacher=self.teacher,
+            total_marks=100,
+            due_date=timezone.now() + datetime.timedelta(days=3)
+        )
+        future_exam = Exam.objects.create(
+            title='Future Exam',
+            exam_type=Exam.ExamType.DAILY_QUICK,
+            course=self.course,
+            batch=self.batch,
+            subject=self.subject,
+            teacher=self.teacher,
+            total_marks=100,
+            scheduled_at=timezone.now() + datetime.timedelta(days=4)
+        )
+
+        dash_timers_res = self.client.get(reverse('student_dashboard'))
+        self.assertEqual(dash_timers_res.status_code, 200)
+        self.assertIsNotNone(dash_timers_res.context['next_live_class_timer'])
+        self.assertIsNotNone(dash_timers_res.context['next_assignment_timer'])
+        self.assertIsNotNone(dash_timers_res.context['next_exam_timer'])
+
+        # 6. Test ordering of tables (latest due date first)
+        # Check student live classes ordering
+        live_classes_res = self.client.get(reverse('student_live_classes'))
+        self.assertEqual(live_classes_res.status_code, 200)
+        lc_list = list(live_classes_res.context['upcoming_live_classes'])
+        if len(lc_list) >= 2:
+            self.assertGreaterEqual(lc_list[0].scheduled_at, lc_list[1].scheduled_at)
+
+        # Check student assignments ordering
+        asgns_res = self.client.get(reverse('student_assignments'))
+        self.assertEqual(asgns_res.status_code, 200)
+        asgn_list = list(asgns_res.context['assignments'])
+        if len(asgn_list) >= 2:
+            self.assertGreaterEqual(asgn_list[0]['obj'].due_date, asgn_list[1]['obj'].due_date)
+
+        # Check teacher assignments ordering
+        self.client.login(username='teacher_user', password='teacherpassword')
+        t_asgns_res = self.client.get(reverse('teacher_assignments'))
+        self.assertEqual(t_asgns_res.status_code, 200)
+        t_asgn_list = list(t_asgns_res.context['assignments'])
+        if len(t_asgn_list) >= 2:
+            self.assertGreaterEqual(t_asgn_list[0].due_date, t_asgn_list[1].due_date)
+
+        # Check teacher exams ordering
+        t_exams_res = self.client.get(reverse('teacher_exams'))
+        self.assertEqual(t_exams_res.status_code, 200)
+        t_exam_list = list(t_exams_res.context['exams'])
+        if len(t_exam_list) >= 2:
+            self.assertGreaterEqual(t_exam_list[0].scheduled_at, t_exam_list[1].scheduled_at)
+
+        # Check admin activities ordering
+        self.client.login(username='admin_user', password='adminpassword')
+        adm_res = self.client.get(reverse('admin_activities'))
+        self.assertEqual(adm_res.status_code, 200)
+        adm_asgns = list(adm_res.context['assignments'])
+        if len(adm_asgns) >= 2:
+            self.assertGreaterEqual(adm_asgns[0].due_date, adm_asgns[1].due_date)
+        adm_exams = list(adm_res.context['exams'])
+        if len(adm_exams) >= 2:
+            self.assertGreaterEqual(adm_exams[0].scheduled_at, adm_exams[1].scheduled_at)
+
+        print("[✓] Test 10: Exam timer (create, edit, countdown remaining seconds, backend auto-submit), weekly LGS calculation, dashboard timers, and latest due date sorting verified.")
+
+    def test_11_subject_performance_colors(self):
+        # Create student user and profile
+        student_user = User.objects.create_user(
+            username='color_student',
+            email='color_stud@school.com',
+            password='password123',
+            role=User.Role.STUDENT,
+            is_approved=True
+        )
+        sp = StudentProfile.objects.create(user=student_user, course=self.course, batch=self.batch)
+
+        # Create 4 subjects for testing the threshold colors
+        sub_green = Subject.objects.create(name='Maths Green')
+        sub_purple = Subject.objects.create(name='Maths Purple')
+        sub_yellow = Subject.objects.create(name='Maths Yellow')
+        sub_red = Subject.objects.create(name='Maths Red')
+
+        # Create daily exams for each
+        exam_g = Exam.objects.create(
+            title='Green Exam', exam_type=Exam.ExamType.DAILY_QUICK,
+            course=self.course, batch=self.batch, subject=sub_green, teacher=self.teacher,
+            total_marks=100, scheduled_at=timezone.now()
+        )
+        exam_p = Exam.objects.create(
+            title='Purple Exam', exam_type=Exam.ExamType.DAILY_QUICK,
+            course=self.course, batch=self.batch, subject=sub_purple, teacher=self.teacher,
+            total_marks=100, scheduled_at=timezone.now()
+        )
+        exam_y = Exam.objects.create(
+            title='Yellow Exam', exam_type=Exam.ExamType.DAILY_QUICK,
+            course=self.course, batch=self.batch, subject=sub_yellow, teacher=self.teacher,
+            total_marks=100, scheduled_at=timezone.now()
+        )
+        exam_r = Exam.objects.create(
+            title='Red Exam', exam_type=Exam.ExamType.DAILY_QUICK,
+            course=self.course, batch=self.batch, subject=sub_red, teacher=self.teacher,
+            total_marks=100, scheduled_at=timezone.now()
+        )
+
+        # Create submissions with specific scores to trigger classes
+        ExamSubmission.objects.create(
+            exam=exam_g, student=sp, score=80.0, percentage=80.0,
+            status=ExamSubmission.Status.EVALUATED, is_published=True
+        )
+        ExamSubmission.objects.create(
+            exam=exam_p, student=sp, score=70.0, percentage=70.0,
+            status=ExamSubmission.Status.EVALUATED, is_published=True
+        )
+        ExamSubmission.objects.create(
+            exam=exam_y, student=sp, score=50.0, percentage=50.0,
+            status=ExamSubmission.Status.EVALUATED, is_published=True
+        )
+        ExamSubmission.objects.create(
+            exam=exam_r, student=sp, score=30.0, percentage=30.0,
+            status=ExamSubmission.Status.EVALUATED, is_published=True
+        )
+
+        # Login and request dashboard
+        self.client.login(username='color_student', password='password123')
+        res = self.client.get(reverse('student_dashboard'))
+        self.assertEqual(res.status_code, 200)
+
+        # Check HTML content for class mappings
+        content = res.content.decode('utf-8')
+        
+        # Verify maths green has text-success and bg-success
+        self.assertIn('text-success', content)
+        self.assertIn('bg-success', content)
+
+        # Verify maths purple has text-purple and bg-purple
+        self.assertIn('text-purple', content)
+        self.assertIn('bg-purple', content)
+
+        # Verify maths yellow has text-warning and bg-warning
+        self.assertIn('text-warning', content)
+        self.assertIn('bg-warning', content)
+
+        # Verify maths red has text-danger and bg-danger
+        self.assertIn('text-danger', content)
+        self.assertIn('bg-danger', content)
+
+        print("[✓] Test 11: Dynamic progress bar threshold colors (green, purple, yellow, red) verified on dashboard HTML.")

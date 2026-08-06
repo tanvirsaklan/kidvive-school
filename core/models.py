@@ -184,6 +184,7 @@ class Exam(models.Model):
     teacher = models.ForeignKey(User, on_delete=models.CASCADE, limit_choices_to={'role': User.Role.TEACHER})
     scheduled_at = models.DateTimeField(default=timezone.now)
     total_marks = models.PositiveIntegerField(default=100)
+    duration_minutes = models.PositiveIntegerField(default=5, help_text="Duration of the exam in minutes")
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):

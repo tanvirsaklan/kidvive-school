@@ -254,17 +254,79 @@ def student_dashboard(request):
     assignments_count = Assignment.objects.filter(course=course, batch=batch).count() if (course and batch) else 0
     exams_count = Exam.objects.filter(course=course, batch=batch).count() if (course and batch) else 0
 
+    # Find nearest future live class deadline
+    next_live_class = LiveClass.objects.filter(
+        course=course,
+        batch=batch,
+        status=LiveClass.Status.SCHEDULED,
+        scheduled_at__gt=now
+    ).order_by('scheduled_at').first() if (course and batch) else None
+
+    next_live_class_timer = None
+    if next_live_class:
+        next_live_class_timer = timezone.localtime(next_live_class.scheduled_at).isoformat()
+
+    # Find nearest future pending assignment due date
+    submitted_asgn_ids = []
+    if course and batch:
+        submitted_asgn_ids = list(AssignmentSubmission.objects.filter(
+            student=student_profile,
+            status__in=[AssignmentSubmission.Status.SUBMITTED, AssignmentSubmission.Status.EVALUATED]
+        ).values_list('assignment_id', flat=True))
+
+    next_assignment = Assignment.objects.filter(
+        course=course,
+        batch=batch,
+        due_date__gt=now
+    ).exclude(id__in=submitted_asgn_ids).order_by('due_date').first() if (course and batch) else None
+
+    next_assignment_timer = None
+    if next_assignment:
+        next_assignment_timer = timezone.localtime(next_assignment.due_date).isoformat()
+
+    # Find nearest future pending exam scheduled_at
+    submitted_exam_ids = []
+    if course and batch:
+        submitted_exam_ids = list(ExamSubmission.objects.filter(
+            student=student_profile,
+            status__in=[ExamSubmission.Status.SUBMITTED, ExamSubmission.Status.EVALUATED]
+        ).values_list('exam_id', flat=True))
+
+    next_exam = Exam.objects.filter(
+        course=course,
+        batch=batch,
+        scheduled_at__gt=now
+    ).exclude(id__in=submitted_exam_ids).order_by('scheduled_at').first() if (course and batch) else None
+
+    next_exam_timer = None
+    if next_exam:
+        next_exam_timer = timezone.localtime(next_exam.scheduled_at).isoformat()
+
     # Overall performance and Ranking
     ranking_metrics = get_student_ranking_metrics(student_profile)
     overall_performance = ranking_metrics.get('overall_score', 0.0)  # SS
     total_average_score = ranking_metrics.get('academic_avg', 0.0)    # Unweighted Academic Average
 
-    # Calculate LGS
-    prev_year, prev_month = (current_year - 1, 12) if current_month == 1 else (current_year, current_month - 1)
-    current_month_ss = calculate_monthly_ss(student_profile, current_year, current_month)
-    previous_month_ss = calculate_monthly_ss(student_profile, prev_year, prev_month)
-    if previous_month_ss > 0:
-        lgs = round(current_month_ss - previous_month_ss, 1)
+    # Calculate LGS based on weekly 7-day recap exams
+    from collections import defaultdict
+    recap_submissions = ExamSubmission.objects.filter(
+        student=student_profile,
+        exam__exam_type=Exam.ExamType.WEEKLY_QUIZ,
+        exam__weekly_subtype=Exam.WeeklySubtype.RECAP_7_DAY,
+        is_published=True
+    ).select_related('exam').order_by('-exam__scheduled_at')
+
+    weeks_data = defaultdict(list)
+    for sub in recap_submissions:
+        local_dt = timezone.localtime(sub.exam.scheduled_at)
+        year, week, _ = local_dt.isocalendar()
+        weeks_data[(year, week)].append(sub.percentage)
+
+    sorted_weeks = sorted(weeks_data.keys(), reverse=True)
+    if len(sorted_weeks) >= 2:
+        current_week_avg = sum(weeks_data[sorted_weeks[0]]) / len(weeks_data[sorted_weeks[0]])
+        last_week_avg = sum(weeks_data[sorted_weeks[1]]) / len(weeks_data[sorted_weeks[1]])
+        lgs = round(current_week_avg - last_week_avg, 1)
         lgs_str = f"+{lgs}%" if lgs >= 0 else f"{lgs}%"
     else:
         lgs_str = "N/A"
@@ -478,6 +540,9 @@ def student_dashboard(request):
         'ranking_metrics': ranking_metrics,
         'overall_performance': overall_performance,
         'total_average_score': total_average_score,
+        'next_live_class_timer': next_live_class_timer,
+        'next_assignment_timer': next_assignment_timer,
+        'next_exam_timer': next_exam_timer,
         'weak_subjects': weak_subjects,
         'lcs': lcs,
         'lgs_str': lgs_str,
@@ -513,7 +578,7 @@ def student_live_classes(request):
         course=course, 
         batch=batch, 
         status__in=[LiveClass.Status.SCHEDULED, LiveClass.Status.IN_PROGRESS]
-    ).order_by('scheduled_at') if (course and batch) else []
+    ).order_by('-scheduled_at') if (course and batch) else []
 
     # Completed live classes list
     completed_classes_list = []
@@ -587,33 +652,20 @@ def student_assignments(request):
     course = student_profile.course
     batch = student_profile.batch
 
-    unattempted = []
-    attempted = []
-
+    sorted_assignments = []
     if course and batch:
-        assignments = Assignment.objects.filter(course=course, batch=batch)
+        assignments = Assignment.objects.filter(course=course, batch=batch).order_by('-due_date')
         for a in assignments:
             sub = AssignmentSubmission.objects.filter(assignment=a, student=student_profile).first()
             is_submitted = sub and sub.status in [AssignmentSubmission.Status.SUBMITTED, AssignmentSubmission.Status.EVALUATED]
             
-            item = {
+            sorted_assignments.append({
                 'obj': a,
                 'sub': sub,
                 'status': sub.status if sub else 'PENDING',
                 'is_submitted': is_submitted,
                 'is_over': timezone.now() > a.due_date,
-            }
-            if not is_submitted:
-                unattempted.append(item)
-            else:
-                attempted.append(item)
-
-        # Sort unattempted by due date ascending (nearest first)
-        unattempted.sort(key=lambda x: x['obj'].due_date)
-        # Sort attempted by due date descending (latest first)
-        attempted.sort(key=lambda x: x['obj'].due_date, reverse=True)
-
-    sorted_assignments = unattempted + attempted
+            })
 
     context = {
         'student_profile': student_profile,
@@ -696,6 +748,37 @@ def take_exam(request, exam_id):
         messages.info(request, "You have already completed this exam.")
         return redirect('student_dashboard')
 
+    # Calculate remaining time in seconds
+    elapsed_time = timezone.now() - submission.submitted_at
+    remaining_seconds = exam.duration_minutes * 60 - elapsed_time.total_seconds()
+
+    if remaining_seconds <= 0:
+        # Time has expired, auto-submit in backend if still pending
+        if submission.status == ExamSubmission.Status.PENDING:
+            total_score = 0.0
+            for q in exam.questions.all():
+                ans_obj = ExamAnswer.objects.filter(exam_submission=submission, question=q).first()
+                if ans_obj and q.question_type == ExamQuestion.QuestionType.RADIO:
+                    if ans_obj.selected_option is not None and ans_obj.selected_option == q.correct_option:
+                        ans_obj.obtained_marks = float(q.marks)
+                    else:
+                        ans_obj.obtained_marks = 0.0
+                    ans_obj.save()
+                    total_score += ans_obj.obtained_marks
+            submission.score = total_score
+            submission.percentage = round((total_score / exam.total_marks * 100), 2) if exam.total_marks > 0 else 0.0
+
+            if exam.exam_type == Exam.ExamType.DAILY_QUICK:
+                submission.status = ExamSubmission.Status.EVALUATED
+                submission.is_published = True
+            else:
+                submission.status = ExamSubmission.Status.SUBMITTED
+                submission.is_published = False
+            submission.submitted_at = timezone.now()
+            submission.save()
+        messages.info(request, "The exam timer has expired, and your exam was automatically submitted.")
+        return redirect('student_dashboard')
+
     if request.method == 'POST':
         total_score = 0.0
 
@@ -729,6 +812,7 @@ def take_exam(request, exam_id):
             submission.status = ExamSubmission.Status.SUBMITTED
             submission.is_published = False
 
+        submission.submitted_at = timezone.now()
         submission.save()
 
         msg = "Exam submitted successfully!"
@@ -742,6 +826,7 @@ def take_exam(request, exam_id):
         'exam': exam,
         'questions': questions,
         'submission': submission,
+        'remaining_seconds': max(0, int(remaining_seconds)),
     }
     return render(request, 'student/take_exam.html', context)
 

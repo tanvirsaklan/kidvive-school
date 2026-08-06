@@ -197,7 +197,7 @@ def teacher_assignments(request):
 
         return redirect('teacher_assignments')
 
-    assignments = Assignment.objects.filter(teacher=teacher).order_by('-created_at')
+    assignments = Assignment.objects.filter(teacher=teacher).order_by('-due_date')
     
     selected_assignment_id = request.GET.get('assignment_id')
     selected_assignment = None
@@ -228,6 +228,10 @@ def teacher_exams(request):
             exam_id = request.POST.get('id')
             ex = get_object_or_404(Exam, id=exam_id, teacher=teacher)
             ex.title = request.POST.get('title', '').strip()
+            try:
+                ex.duration_minutes = int(request.POST.get('duration_minutes', 5))
+            except ValueError:
+                ex.duration_minutes = 5
             
             questions_json = request.POST.get('questions_data')
             if questions_json:
@@ -281,6 +285,11 @@ def teacher_exams(request):
                 questions_data = json.loads(questions_json)
                 total_marks = sum(int(q.get('marks', 10)) for q in questions_data)
  
+                try:
+                    duration_minutes = int(request.POST.get('duration_minutes', 5))
+                except ValueError:
+                    duration_minutes = 5
+
                 exam = Exam.objects.create(
                     title=title,
                     exam_type=exam_type,
@@ -290,7 +299,8 @@ def teacher_exams(request):
                     subject=sub,
                     teacher=teacher,
                     scheduled_at=scheduled_at or timezone.now(),
-                    total_marks=total_marks
+                    total_marks=total_marks,
+                    duration_minutes=duration_minutes
                 )
  
                 for q in questions_data:
@@ -310,7 +320,7 @@ def teacher_exams(request):
 
         return redirect('teacher_exams')
 
-    exams = Exam.objects.filter(teacher=teacher).order_by('-created_at')
+    exams = Exam.objects.filter(teacher=teacher).order_by('-scheduled_at')
     context = {
         'exams': exams,
         'teacher_assignments': teacher_assignments,
@@ -322,7 +332,7 @@ def teacher_exams(request):
 def teacher_exam_submissions(request, exam_id):
     teacher = request.user
     exam = get_object_or_404(Exam, id=exam_id, teacher=teacher)
-    submissions = ExamSubmission.objects.filter(exam=exam).select_related('student__user')
+    submissions = ExamSubmission.objects.filter(exam=exam).select_related('student__user').order_by('-submitted_at')
 
     context = {
         'exam': exam,

@@ -24,6 +24,10 @@
     background-color: var(--accent-color);
 }
 
+.text-purple {
+    color: var(--accent-color) !important;
+}
+
 .card-bg-c1 {
     background-color: #ebfff4;
 }
@@ -229,6 +233,7 @@ body {
 
 .badge {
     --bs-badge-padding-x: -0.35em;
+    font-size: 1.2rem;
 }
 
 /* Status Badges */

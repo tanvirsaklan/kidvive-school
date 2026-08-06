@@ -13,7 +13,7 @@
                 Course: <span class="badge bg-indigo text-dark font-normal fs-6">{{ student_profile.course.name|default:'Unassigned' }}</span>
                 Batch: <span class="badge bg-indigo text-dark font-normal fs-6">{{ student_profile.batch.name|default:'Unassigned' }}</span>
                 <span class="badge bg-warning text-dark fs-6 ms-2 shadow-sm" title="Rank Score = Success Score (SS)">
-                    <i class="fa-solid fa-trophy text-dark me-1"></i> Rank #{{ ranking_metrics.rank }} of {{ ranking_metrics.total_students }} (Score: {{ ranking_metrics.rank_score }})
+                    <i class="fa-solid fa-trophy text-dark me-1 p-2"></i> Rank #{{ ranking_metrics.rank }} of {{ ranking_metrics.total_students }} (Score: {{ ranking_metrics.rank_score }})
                 </span> | 
                 Welcome back, <strong>{{ user.get_full_name|default:user.username }}</strong>
             </p>
@@ -27,9 +27,15 @@
             <div class="card-custom card-bg-c2 h-100 border-start border-4 border-primary">
                 <div class="card-body-custom">
                     <div class="d-flex justify-content-between align-items-start mb-2">
-                        <span class="badge bg-primary">Upcoming Live Classes</span>
+                        <span class="badge bg-primary p-1">Upcoming Live Classes</span>
                         <i class="fa-solid fa-video text-primary fs-4"></i>
                     </div>
+                    {% if next_live_class_timer %}
+                        <div class="p-2 mb-2 bg-white text-dark rounded border shadow-sm text-center" style="border-radius: 8px !important;">
+                            <span class="text-muted d-block mb-1" style="font-size: 0.65rem; font-weight: 600; text-transform: uppercase;"><i class="fa-solid fa-hourglass-half me-1 text-primary"></i>Next Starts In</span>
+                            <div class="fw-bold text-primary fs-6" id="live-class-countdown">--:--:--</div>
+                        </div>
+                    {% endif %}
                     {% if upcoming_live_classes %}
                         <div class="upcoming-classes-list mt-2">
                             {% for lc in upcoming_live_classes %}
@@ -56,7 +62,7 @@
                 <div class="card-body-custom d-flex flex-column justify-content-between">
                     <div>
                         <div class="d-flex justify-content-between align-items-start mb-2">
-                            <span class="badge bg-purple">Recorded Classes</span>
+                            <span class="badge bg-purple p-1">Recorded Classes</span>
                             <i class="fa-solid fa-film text-purple fs-4"></i>
                         </div>
                         <h3 class="fw-bold text-dark mb-1 mt-2">{{ recorded_videos_count }}</h3>
@@ -73,11 +79,17 @@
                 <div class="card-body-custom d-flex flex-column justify-content-between">
                     <div>
                         <div class="d-flex justify-content-between align-items-start mb-2">
-                            <span class="badge bg-warning text-dark">Assignments</span>
+                            <span class="badge bg-warning text-dark p-1">Assignments</span>
                             <i class="fa-solid fa-file-pen text-warning fs-4"></i>
                         </div>
                         <h3 class="fw-bold text-dark mb-1 mt-2">{{ assignments_count }}</h3>
-                        <p class="small text-muted mb-0">Total course assignments given</p>
+                        <p class="small text-muted mb-2">Total course assignments given</p>
+                        {% if next_assignment_timer %}
+                            <div class="p-2 mb-2 bg-white text-dark rounded border shadow-sm text-center" style="border-radius: 8px !important;">
+                                <span class="text-muted d-block mb-1" style="font-size: 0.65rem; font-weight: 600; text-transform: uppercase;"><i class="fa-solid fa-hourglass-half me-1 text-warning"></i>Nearest Due In</span>
+                                <div class="fw-bold text-warning fs-6" id="assignment-countdown">--:--:--</div>
+                            </div>
+                        {% endif %}
                     </div>
                     <a href="{% url 'student_assignments' %}" class="btn btn-sm btn-outline-warning text-dark w-100 mt-3">View Assignments</a>
                 </div>
@@ -90,11 +102,17 @@
                 <div class="card-body-custom d-flex flex-column justify-content-between">
                     <div>
                         <div class="d-flex justify-content-between align-items-start mb-2">
-                            <span class="badge bg-success">Examinations</span>
+                            <span class="badge bg-success p-1">Examinations</span>
                             <i class="fa-solid fa-clipboard-check text-success fs-4"></i>
                         </div>
                         <h3 class="fw-bold text-dark mb-1 mt-2">{{ exams_count }}</h3>
-                        <p class="small text-muted mb-0">Total tests and exams scheduled</p>
+                        <p class="small text-muted mb-2">Total tests and exams scheduled</p>
+                        {% if next_exam_timer %}
+                            <div class="p-2 mb-2 bg-white text-dark rounded border shadow-sm text-center" style="border-radius: 8px !important;">
+                                <span class="text-muted d-block mb-1" style="font-size: 0.65rem; font-weight: 600; text-transform: uppercase;"><i class="fa-solid fa-hourglass-half me-1 text-success"></i>Nearest Exam In</span>
+                                <div class="fw-bold text-success fs-6" id="exam-countdown">--:--:--</div>
+                            </div>
+                        {% endif %}
                     </div>
                     <a href="{% url 'student_exams' %}" class="btn btn-sm btn-outline-success w-100 mt-3">View Exams</a>
                 </div>
@@ -115,38 +133,38 @@
                     <div class="row g-2">
                         <div class="col-6">
                             <div class="p-2 border rounded-3 text-center card-bg-c1">
-                                <span class="small text-muted d-block mb-1 fw-bold text-uppercase" style="font-size: 0.65rem;">Success Score</span>
+                                <span class="small text-muted d-block mb-1 fw-bold text-uppercase" style="font-size: 1rem;">Success Score</span>
                                 <h4 class="fw-bold text-primary mb-0" style="font-size: 1.2rem;">{{ overall_performance }}%</h4>
                             </div>
                         </div>
                         <div class="col-6">
                             <div class="p-2 border rounded-3 text-center card-bg-c2">
-                                <span class="small text-muted d-block mb-1 fw-bold text-uppercase" style="font-size: 0.65rem;">Growth Score</span>
+                                <span class="small text-muted d-block mb-1 fw-bold text-uppercase" style="font-size: 1rem;">Growth Score</span>
                                 <h4 class="fw-bold text-success mb-0" style="font-size: 1.2rem;">{{ lgs_str }}</h4>
                             </div>
                         </div>
                         <div class="col-6">
                             <div class="p-2 border rounded-3 text-center card-bg-c4">
-                                <span class="small text-muted d-block mb-1 fw-bold text-uppercase" style="font-size: 0.65rem;">Consistency Score</span>
-                                <h4 class="fw-bold text-warning mb-0" style="font-size: 1.2rem;">{{ lcs }}%</h4>
+                                <span class="small text-muted d-block mb-1 fw-bold text-uppercase" style="font-size: 1rem;">Consistency Score</span>
+                                <h4 class="fw-bold text-dark mb-0" style="font-size: 1.2rem;">{{ lcs }}%</h4>
                             </div>
                         </div>
                         <div class="col-6">
                             <div class="p-2 border rounded-3 text-center card-bg-c3">
-                                <span class="small text-muted d-block mb-1 fw-bold text-uppercase" style="font-size: 0.65rem;">Batch Rank</span>
+                                <span class="small text-muted d-block mb-1 fw-bold text-uppercase" style="font-size: 1rem;">Batch Rank</span>
                                 <h4 class="fw-bold text-black mb-0" style="font-size: 1.2rem;">#{{ ranking_metrics.rank }} / {{ ranking_metrics.total_students }}</h4>
                             </div>
                         </div>
                         <div class="col-6">
-                            <div class="p-2 border rounded-3 text-center bg-light">
-                                <span class="small text-muted d-block mb-1 fw-bold text-uppercase" style="font-size: 0.65rem;">Overall Status</span>
-                                <span class="badge bg-info text-white fw-bold d-block py-2 text-truncate" style="font-size: 0.75rem;">{{ overall_status }}</span>
+                            <div class="p-2 border rounded-3 text-center bg-success-subtle">
+                                <span class="small text-muted d-block mb-1 fw-bold text-uppercase" style="font-size: 1rem;">Overall Status</span>
+                                <span class="badge bg-success text-white fw-bold d-block py-2 text-truncate" style="font-size: 1rem;">{{ overall_status }}</span>
                             </div>
                         </div>
                         <div class="col-6">
-                            <div class="p-2 border rounded-3 text-center card-bg-c6">
-                                <span class="small text-muted d-block mb-1 fw-bold text-uppercase" style="font-size: 0.65rem;">Weak Subjects</span>
-                                <span class="small fw-bold text-danger d-block text-truncate" title="{% if weak_subjects %}{{ weak_subjects|join:', ' }}{% else %}None{% endif %}" style="font-size: 0.75rem; line-height: 2;">
+                            <div class="p-2 border rounded-3 text-center bg-danger">
+                                <span class="small text-white d-block mb-1 fw-bold text-uppercase" style="font-size: 1rem;">Weak Subjects</span>
+                                <span class="small fw-bold text-white d-block text-truncate" title="{% if weak_subjects %}{{ weak_subjects|join:', ' }}{% else %}None{% endif %}" style="font-size: 0.75rem; line-height: 2;">
                                     {% if weak_subjects %}
                                         {{ weak_subjects|join:", " }}
                                     {% else %}
@@ -163,8 +181,8 @@
                             <strong>Attendance Consistency:</strong> <span class="fw-semibold text-success">{{ ranking_metrics.attendance_perc }}%</span>
                         </li>
                         <li>
-                            <span class="bullet bg-warning"></span>
-                            <strong>Total Average Score:</strong> <span class="fw-semibold text-warning">{{ total_average_score }}%</span>
+                            <span class="bullet bg-info"></span>
+                            <strong>Total Average Score:</strong> <span class="fw-semibold text-info">{{ total_average_score }}%</span>
                         </li>
                     </ul>
                 </div>
@@ -187,7 +205,7 @@
                         <div class="col-6">
                             <div class="p-3 border rounded-3 text-center bg-warning-subtle shadow-sm">
                                 <span class="small text-muted d-block mb-1 fw-bold text-uppercase" style="font-size: 0.7rem;">Weekly Test</span>
-                                <h5 class="fw-bold text-warning mb-0">{{ submitted_weekly_quizzes }} / {{ total_weekly_quizzes }}</h5>
+                                <h5 class="fw-bold text-dark mb-0">{{ submitted_weekly_quizzes }} / {{ total_weekly_quizzes }}</h5>
                                 <span class="small text-muted" style="font-size: 0.7rem;">Attended</span>
                             </div>
                         </div>
@@ -209,7 +227,7 @@
                 </div>
             </div>
 
-            <!-- Subject Performance breakdown (previously Pie Chart) -->
+            <!-- Subject Performance breakdown -->
             <div class="card-custom">
                 <div class="card-header-custom bg-light">
                     <span><i class="fa-solid fa-chart-bar text-indigo me-2"></i> Subject Performance Breakdown</span>
@@ -221,10 +239,10 @@
                             <div class="mb-3">
                                 <div class="d-flex justify-content-between align-items-center mb-1">
                                     <span class="fw-semibold text-dark small">{{ subject_name }}</span>
-                                    <span class="fw-bold text-indigo small">{{ score }}%</span>
+                                    <span class="fw-bold {% if score > 79 %}text-success{% elif score >= 60 %}text-purple{% elif score >= 40 %}text-warning{% else %}text-danger{% endif %} small">{{ score }}%</span>
                                 </div>
                                 <div class="progress" style="height: 10px;">
-                                    <div class="progress-bar bg-indigo" role="progressbar" style="width: {{ score }}%;" aria-valuenow="{{ score }}" aria-valuemin="0" aria-valuemax="100"></div>
+                                    <div class="progress-bar {% if score > 79 %}bg-success{% elif score >= 60 %}bg-purple{% elif score >= 40 %}bg-warning{% else %}bg-danger{% endif %}" role="progressbar" style="width: {{ score }}%;" aria-valuenow="{{ score }}" aria-valuemin="0" aria-valuemax="100"></div>
                                 </div>
                             </div>
                             {% endfor %}
@@ -270,7 +288,7 @@
                                     <span class="text-muted small" style="font-size: 0.75rem;">| Topic: {{ item.subject_title }}</span>
                                     <span class="text-muted d-block small" style="font-size: 0.75rem;">{{ item.date }}</span>
                                 </div>
-                                <span class="badge {% if item.status == 'Present' %}bg-success{% else %}bg-danger{% endif %}" style="font-size: 0.75rem;">
+                                <span class="badge {% if item.status == 'Present' %}bg-success{% else %}bg-danger{% endif %} p-1" style="font-size: 0.75rem;">
                                     {{ item.status }}
                                 </span>
                             </div>
@@ -289,6 +307,47 @@
 {% block extra_js %}
 <script>
     document.addEventListener('DOMContentLoaded', function() {
+        // Countdown Timers logic
+        function startCountdown(elementId, targetTimeStr) {
+            const el = document.getElementById(elementId);
+            if (!el || !targetTimeStr) return;
+
+            const targetDate = new Date(targetTimeStr).getTime();
+
+            function update() {
+                const now = new Date().getTime();
+                const diff = targetDate - now;
+
+                if (diff <= 0) {
+                    el.textContent = "Started / Due";
+                    return;
+                }
+
+                const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+                const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+                const mins = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+                const secs = Math.floor((diff % (1000 * 60)) / 1000);
+
+                let displayStr = "";
+                if (days > 0) {
+                    displayStr += `${days}d `;
+                }
+                displayStr += `${hours.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+                el.textContent = displayStr;
+            }
+
+            update();
+            setInterval(update, 1000);
+        }
+
+        const nextLiveTime = "{{ next_live_class_timer|default:'' }}";
+        const nextAsgnTime = "{{ next_assignment_timer|default:'' }}";
+        const nextExamTime = "{{ next_exam_timer|default:'' }}";
+
+        if (nextLiveTime) startCountdown('live-class-countdown', nextLiveTime);
+        if (nextAsgnTime) startCountdown('assignment-countdown', nextAsgnTime);
+        if (nextExamTime) startCountdown('exam-countdown', nextExamTime);
+
         // 1. Line Chart: Performance Progress
         const labels = {{ graph_labels|safe }};
         const data = {{ graph_data|safe }};

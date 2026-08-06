@@ -434,8 +434,8 @@ def admin_activities(request):
         return redirect('admin_activities')
 
     live_classes = LiveClass.objects.select_related('teacher', 'course', 'batch').order_by('-scheduled_at')
-    assignments = Assignment.objects.select_related('teacher', 'course', 'batch', 'subject').order_by('-created_at')
-    exams = Exam.objects.select_related('teacher', 'course', 'batch', 'subject').order_by('-created_at')
+    assignments = Assignment.objects.select_related('teacher', 'course', 'batch', 'subject').order_by('-due_date')
+    exams = Exam.objects.select_related('teacher', 'course', 'batch', 'subject').order_by('-scheduled_at')
 
     context = {
         'live_classes': live_classes,
